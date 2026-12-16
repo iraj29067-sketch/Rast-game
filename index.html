@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بقا - سبک ماینکرفتی (Rust + MC Style)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #111614;
+      color: #eef5f0;
+      font-family: Tahoma, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 10px;
+    }
+    .topbar {
+      width: 100%;
+      max-width: 840px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      background: #1a231f;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #2e3d36;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .hp { color: #ff6b6b; }
+    .hunger { color: #ffa94d; }
+    .thirst { color: #4dabf7; }
+    .inv { color: #c3fae8; }
+    canvas {
+      width: 100%;
+      max-width: 840px;
+      height: auto;
+      aspect-ratio: 840 / 460;
+      border-radius: 10px;
+      border: 2px solid #3c5247;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      background: #233324;
+    }
+    .controls {
+      width: 100%;
+      max-width: 840px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      background: #2b4437;
+      color: #f4fbf7;
+      border: 1px solid #4c7560;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: Tahoma, sans-serif;
+      font-size: 13px;
+      transition: 0.15s ease;
+    }
+    button:hover {
+      background: #395b49;
+      transform: translateY(-1px);
+    }
+    .hint {
+      width: 100%;
+      max-width: 840px;
+      font-size: 12px;
+      color: #b4c7bd;
+      background: #161d1a;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #26332d;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="stats">
+      <span class="hp" id="hp">❤️ جان: 100</span>
+      <span class="hunger" id="hunger">🍖 گرسنگی: 100</span>
+      <span class="thirst" id="thirst">💧 تشنگی: 100</span>
+      <span class="inv" id="wood">🪵 چوب: 0</span>
+      <span class="inv" id="stone">🪨 سنگ: 0</span>
+      <span class="inv" id="water">🫙 آب: 0</span>
+    </div>
+    <div id="daytime" style="font-size: 13px; font-weight: bold;">☀️ روز ۱</div>
+  </div>
+
+  <canvas id="game" width="840" height="460"></canvas>
+
+  <div class="controls">
+    <button onclick="gather()">⛏️ کندن / جمع‌آوری (Space)</button>
+    <button onclick="drinkWater()">💧 نوشیدن آب (1 آب)</button>
+    <button onclick="craftFire()">🔥 ساخت آتش‌دان (4 چوب + 2 سنگ)</button>
+    <button onclick="craftWall()">🧱 ساخت دیوار سنگی/چوبی (6 چوب + 4 سنگ)</button>
+    <button onclick="resetGame()">🔄 شروع دوباره</button>
+  </div>
+
+  <div class="hint" id="log">
+    حرکت با WASD یا جهت‌نما | نزدیک درخت، سنگ یا آب برو و Space بزن | شب‌ها خطر بیشتر می‌شود، کنار آتش و پناهگاه بمان!
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const TILE = 20;
+    const COLS = canvas.width / TILE;
+    const ROWS = canvas.height / TILE;
+
+    let game;
+
+    function createGame() {
+      const nodes = [];
+      for (let i = 0; i < 9; i++) {
+        nodes.push({
+          type: "tree",
+          gx: 3 + ((i * 5) % (COLS - 6)),
+          gy: 2 + ((i * 3) % (ROWS - 4))
+        });
+      }
+      for (let i = 0; i < 7; i++) {
+        nodes.push({
+          type: "stone",
+          gx: 5 + ((i * 6) % (COLS - 8)),
+          gy: 4 + ((i * 4) % (ROWS - 6))
+        });
+      }
+      nodes.push({ type: "water", gx: COLS - 7, gy: Math.floor(ROWS / 2) });
+      nodes.push({ type: "water", gx: COLS - 6, gy: Math.floor(ROWS / 2) });
+
+      return {
+        player: { x: 420, y: 230, size: 18, speed: 3.3, facing: "down" },
+        hp: 100,
+        hunger: 100,
+        thirst: 100,
+        wood: 0,
+        stone: 0,
+        water: 0,
+        time: 0, // 0 تا 120 ثانیه (0..60 روز، 60..120 شب)
+        day: 1,
+        nodes,
+        fires: [],
+        walls: [],
+        dead: false
+      };
+    }
+
+    function setLog(msg) {
+      document.getElementById("log").textContent = msg;
+    }
+
+    function resetGame() {
+      game = createGame();
+      updateHUD();
+      setLog("دنیای جدید ساخته شد! منابع جمع کن و زنده بمان.");
+    }
+
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.code === "Space") {
+        e.preventDefault();
+        gather();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    function gather() {
+      if (game.dead) return;
+      const pgx = Math.floor(game.player.x / TILE);
+      const pgy = Math.floor(game.player.y / TILE);
+
+      for (const n of game.nodes) {
+        const d = Math.hypot(pgx - n.gx, pgy - n.gy);
+        if (d <= 1.8) {
+          if (n.type === "tree") {
+            game.wood += 2;
+            game.hunger = Math.max(0, game.hunger - 1.5);
+            setLog("🪵 +2 چوب از بلاک درخت کندی.");
+          } else if (n.type === "stone") {
+            game.stone += 2;
+            game.hunger = Math.max(0, game.hunger - 2);
+            setLog("🪨 +2 سنگ استخراج کردی.");
+          } else if (n.type === "water") {
+            game.water += 1;
+            setLog("💧 +1 آب برداشت شد.");
+          }
+          updateHUD();
+          return;
+        }
+      }
+      setLog("نزدیک درخت، سنگ یا آب نیستی!");
+    }
+
+    function drinkWater() {
+      if (game.dead) return;
+      if (game.water <= 0) {
+        setLog("آب نداری! کنار آب آبی برو و Space بزن.");
+        return;
+      }
+      game.water -= 1;
+      game.thirst = Math.min(100, game.thirst + 32);
+      setLog("💧 آب نوشیدی؛ تشنگی کمتر شد.");
+      updateHUD();
+    }
+
+    function craftFire() {
+      if (game.dead) return;
+      if (game.wood < 4 || game.stone < 2) {
+        setLog("برای ساخت آتش‌دان به 4 چوب و 2 سنگ نیاز داری.");
+        return;
+      }
+      game.wood -= 4;
+      game.stone -= 2;
+      game.fires.push({ x: game.player.x, y: game.player.y });
+      game.hunger = Math.min(100, game.hunger + 18);
+      setLog("🔥 آتش‌دان روشن شد! نور، گرما و مقداری غذا به دست آوردی.");
+      updateHUD();
+    }
+
+    function craftWall() {
+      if (game.dead) return;
+      if (game.wood < 6 || game.stone < 4) {
+        setLog("برای ساخت دیوار به 6 چوب و 4 سنگ نیاز داری.");
+        return;
+      }
+      game.wood -= 6;
+      game.stone -= 4;
+      const gx = Math.floor(game.player.x / TILE);
+      const gy = Math.floor(game.player.y / TILE);
+      game.walls.push({ gx, gy });
+      game.hp = Math.min(100, game.hp + 15);
+      setLog("🧱 یک بلاک دیوار دفاعی ساخته شد!");
+      updateHUD();
+    }
+
+    function movePlayer() {
+      if (game.dead) return;
+      const p = game.player;
+      let dx = 0, dy = 0;
+      if (keys["w"] || keys["arrowup"]) { dy -= 1; p.facing = "up"; }
+      if (keys["s"] || keys["arrowdown"]) { dy += 1; p.facing = "down"; }
+      if (keys["a"] || keys["arrowleft"]) { dx -= 1; p.facing = "left"; }
+      if (keys["d"] || keys["arrowright"]) { dx += 1; p.facing = "right"; }
+
+      if (dx !== 0 && dy !== 0) {
+        dx *= 0.7071;
+        dy *= 0.7071;
+      }
+
+      const nx = Math.max(p.size, Math.min(canvas.width - p.size, p.x + dx * p.speed));
+      const ny = Math.max(p.size, Math.min(canvas.height - p.size, p.y + dy * p.speed));
+
+      // جلوگیری از رد شدن از دیوارهای ساخته شده
+      const blocked = game.walls.some(w => {
+        const wx = w.gx * TILE + TILE / 2;
+        const wy = w.gy * TILE + TILE / 2;
+        return Math.abs(nx - wx) < TILE * 0.85 && Math.abs(ny - wy) < TILE * 0.85;
+      });
+
+      if (!blocked) {
+        p.x = nx;
+        p.y = ny;
+      }
+    }
+
+    setInterval(() => {
+      if (!game || game.dead) return;
+
+      game.time += 1;
+      if (game.time >= 120) {
+        game.time = 0;
+        game.day += 1;
+      }
+
+      const isNight = game.time >= 60;
+      const nearFire = game.fires.some(f => Math.hypot(game.player.x - f.x, game.player.y - f.y) < 90);
+      const nearWall = game.walls.some(w => Math.hypot(game.player.x - (w.gx * TILE + 10), game.player.y - (w.gy * TILE + 10)) < 75);
+
+      const protection = (nearFire ? 0.35 : 0) + (nearWall ? 0.25 : 0);
+      game.hunger = Math.max(0, game.hunger - (1.15 - protection * 0.4));
+      game.thirst = Math.max(0, game.thirst - (1.5 - protection * 0.4));
+
+      if (isNight && !nearFire && !nearWall) {
+        game.hp = Math.max(0, game.hp - 3.5);
+        setLog("🌙 شب است و بیرون از نور آتش و دیوار در خطری! جان کم می‌شود.");
+      } else if (game.hunger === 0 || game.thirst === 0) {
+        game.hp = Math.max(0, game.hp - 4.5);
+        setLog("⚠️ گرسنگی یا تشنگی صفر شد! جان در حال کم شدن است.");
+      } else if (game.hunger > 65 && game.thirst > 65 && game.hp < 100) {
+        game.hp = Math.min(100, game.hp + 1);
+      }
+
+      if (game.hp <= 0) {
+        game.dead = true;
+        setLog("💀 در شب وحشی بقا از بین رفتی! روی «شروع دوباره» بزن.");
+      }
+
+      updateHUD();
+    }, 1000);
+
+    function updateHUD() {
+      document.getElementById("hp").textContent = `❤️ جان: ${Math.round(game.hp)}`;
+      document.getElementById("hunger").textContent = `🍖 گرسنگی: ${Math.round(game.hunger)}`;
+      document.getElementById("thirst").textContent = `💧 تشنگی: ${Math.round(game.thirst)}`;
+      document.getElementById("wood").textContent = `🪵 چوب: ${game.wood}`;
+      document.getElementById("stone").textContent = `🪨 سنگ: ${game.stone}`;
+      document.getElementById("water").textContent = `🫙 آب: ${game.water}`;
+
+      const isNight = game.time >= 60;
+      document.getElementById("daytime").textContent = `${isNight ? "🌙 شب" : "☀️ روز"} ${game.day}`;
+    }
+
+    function drawBlock(gx, gy, topColor, sideColor, label) {
+      const x = gx * TILE;
+      const y = gy * TILE;
+
+      // سایه نرم زیر بلاک
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.fillRect(x + 3, y + 5, TILE, TILE);
+
+      // بدنه بلاک (استایل ماینکرفتی با هایلایت لبه)
+      ctx.fillStyle = sideColor;
+      ctx.fillRect(x, y, TILE, TILE);
+
+      ctx.fillStyle = topColor;
+      ctx.fillRect(x, y, TILE, TILE * 0.62);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.14)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+
+      if (label) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9px Tahoma";
+        ctx.textAlign = "center";
+        ctx.fillText(label, x + TILE / 2, y + TILE / 2 + 3);
+      }
+    }
+
+    function drawMcCharacter(x, y, size) {
+      // سایه روی زمین
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + size * 0.65, size * 0.65, size * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // بدن جعبه‌ای ماینکرفتی
+      ctx.fillStyle = "#2b8a9e";
+      ctx.fillRect(x - size * 0.42, y - size * 0.1, size * 0.84, size * 0.65);
+
+      // سر جعبه‌ای
+      ctx.fillStyle = "#f2be93";
+      ctx.fillRect(x - size * 0.48, y - size * 0.85, size * 0.96, size * 0.8);
+
+      // موی قهوه‌ای سبک ماینکرفت
+      ctx.fillStyle = "#4b2e1e";
+      ctx.fillRect(x - size * 0.48, y - size * 0.85, size * 0.96, size * 0.26);
+
+      // چشم‌ها
+      ctx.fillStyle = "#1b1b1b";
+      ctx.fillRect(x - size * 0.26, y - size * 0.48, 3, 4);
+      ctx.fillRect(x + size * 0.12, y - size * 0.48, 3, 4);
+    }
+
+    function render() {
+      // زمین چمنی بلاکی با تنوع رنگ ظریف
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const even = (r + c) % 2 === 0;
+          ctx.fillStyle = even ? "#3b6e3c" : "#356436";
+          ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+        }
+      }
+
+      // منابع محیطی
+      for (const n of game.nodes) {
+        if (n.type === "tree") drawBlock(n.gx, n.gy, "#4ea845", "#6e4726", "چوب");
+        if (n.type === "stone") drawBlock(n.gx, n.gy, "#9aa5b1", "#616e7c", "سنگ");
+        if (n.type === "water") drawBlock(n.gx, n.gy, "#4da6ff", "#1c64b8", "آب");
+      }
+
+      // دیوارهای ساخته شده
+      for (const w of game.walls) {
+        drawBlock(w.gx, w.gy, "#b08968", "#7f5539", "دیوار");
+      }
+
+      // آتش‌دان‌ها + نور گرم محیطی
+      for (const f of game.fires) {
+        const grad = ctx.createRadialGradient(f.x, f.y, 4, f.x, f.y, 85);
+        grad.addColorStop(0, "rgba(255, 170, 50, 0.45)");
+        grad.addColorStop(1, "rgba(255, 120, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 85, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff5900";
+        ctx.fillRect(f.x - 8, f.y - 8, 16, 16);
+        ctx.fillStyle = "#ffd166";
+        ctx.fillRect(f.x - 4, f.y - 4, 8, 8);
+      }
+
+      // کاراکتر اصلی
+      drawMcCharacter(game.player.x, game.player.y, game.player.size);
+
+      // لایه تاریکی شب
+      const isNight = game.time >= 60;
+      if (isNight) {
+        ctx.fillStyle = "rgba(8, 14, 32, 0.48)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // درخشش دوباره نور آتش روی تاریکی شب
+        for (const f of game.fires) {
+          const nightLight = ctx.createRadialGradient(f.x, f.y, 6, f.x, f.y, 95);
+          nightLight.addColorStop(0, "rgba(255, 195, 90, 0.5)");
+          nightLight.addColorStop(1, "rgba(255, 140, 20, 0)");
+          ctx.fillStyle = nightLight;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, 95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (game.dead) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ff6b6b";
+        ctx.font = "bold 28px Tahoma";
+        ctx.textAlign = "center";
+        ctx.fillText("☠️ بقا شکست خورد - شب خشن بود", canvas.width / 2, canvas.height / 2);
+      }
+    }
+
+    function loop() {
+      movePlayer();
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    game = createGame();
+    updateHUD();
+    loop();
+  </script>
+</body>
+</html>

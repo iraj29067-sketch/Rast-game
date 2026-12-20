@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello Neighbor - Rast Game</title>
+  <title>Secret Neighbor - Rast Game</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0d131d;
+      background: #0c111a;
       font-family: Tahoma, sans-serif;
       color: #fff;
     }
@@ -24,12 +24,18 @@
       position: fixed;
       left: 50%;
       top: 50%;
-      width: 8px;
-      height: 8px;
-      margin: -4px 0 0 -4px;
+      width: 9px;
+      height: 9px;
+      margin: -4.5px 0 0 -4.5px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.85);
-      box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      background: rgba(255, 198, 115, 0.35);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    #crosshair.active {
+      transform: scale(1.65);
+      background: rgba(255, 185, 70, 0.95);
     }
     #topBar {
       position: fixed;
@@ -40,60 +46,46 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      pointer-events: auto;
     }
     .panel {
-      background: rgba(15, 23, 36, 0.78);
+      background: rgba(14, 20, 31, 0.72);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 10px;
-      padding: 8px 12px;
+      padding: 8px 13px;
       font-size: 13px;
-      backdrop-filter: blur(6px);
+      backdrop-filter: blur(8px);
     }
     #prompt {
       position: fixed;
       left: 50%;
-      bottom: 24%;
+      bottom: 22%;
       transform: translateX(-50%);
-      background: rgba(10, 15, 24, 0.85);
-      border: 1px solid rgba(255, 210, 120, 0.45);
-      padding: 8px 14px;
-      border-radius: 8px;
+      background: rgba(10, 15, 24, 0.88);
+      border: 1px solid rgba(255, 195, 95, 0.55);
+      padding: 8px 16px;
+      border-radius: 9px;
       font-size: 14px;
       display: none;
     }
     #startOverlay {
       position: fixed;
       inset: 0;
-      background: rgba(8, 12, 19, 0.72);
+      background: radial-gradient(circle at center, rgba(28, 36, 54, 0.65), rgba(7, 10, 16, 0.9));
       display: grid;
       place-items: center;
       z-index: 20;
     }
     #startBtn {
-      padding: 14px 26px;
+      padding: 15px 30px;
       font-size: 16px;
       font-family: Tahoma, sans-serif;
       border: 0;
-      border-radius: 12px;
-      background: #e08a2b;
-      color: #111;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #f09a32, #d46b1e);
+      color: #121212;
       font-weight: bold;
       cursor: pointer;
-    }
-    #musicMini {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    #musicMini button {
-      background: #273750;
-      color: #fff;
-      border: 0;
-      border-radius: 6px;
-      padding: 5px 10px;
-      cursor: pointer;
-      font-family: Tahoma, sans-serif;
+      box-shadow: 0 10px 30px rgba(240, 154, 50, 0.35);
     }
   </style>
 </head>
@@ -103,13 +95,10 @@
       <div class="panel" id="statusText">
         WASD: حرکت | Shift: دویدن | Space: پرش | Ctrl/C: نشستن | F: چراغ‌قوه | E: در
       </div>
-      <div class="panel" id="musicMini">
-        <span>Night Ambience</span>
-        <button id="toggleMusicBtn" type="button">▶ / ⏸</button>
-      </div>
+      <div class="panel" id="torchBadge">چراغ‌قوه: روشن</div>
     </div>
     <div id="crosshair"></div>
-    <div id="prompt">E - باز/بسته کردن در ورودی</div>
+    <div id="prompt">E - باز کردن در</div>
   </div>
 
   <div id="startOverlay">
@@ -119,14 +108,15 @@
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
 
-    // هوک آماده برای اتصال به مولتی‌پلیر (WebSocket / WebRTC) در مراحل بعد
+    // هوک آماده برای مولتی‌پلیر و اتصال آینده به GameMusicController در game.js
     window.RastMultiplayerHook = {
       roomId: "neighbor-lobby-01",
       players: new Map(),
-      onLocalState: null
+      onLocalState: null,
+      musicController: null
     };
 
-    // موزیک پس‌زمینه سازگار با فایل‌های موجود در ریپازیتوری
+    // پخش پس‌زمینه فقط از طریق MediaSession / کنترل مرورگر و سیستم (بدون پنل موزیک داخل صفحه)
     const bgAudio = new Audio(encodeURI("./14. Old Ambience 3 (Basement Door Open).mp3"));
     bgAudio.loop = true;
     bgAudio.preload = "metadata";
@@ -135,44 +125,106 @@
       navigator.mediaSession.metadata = new MediaMetadata({
         title: "Night Ambience",
         artist: "Rast Game",
-        album: "Hello Neighbor Prototype",
+        album: "Secret Neighbor Prototype",
         artwork: [{ src: "./cover.png", sizes: "512x512", type: "image/png" }]
       });
       navigator.mediaSession.setActionHandler("play", () => bgAudio.play().catch(() => {}));
       navigator.mediaSession.setActionHandler("pause", () => bgAudio.pause());
     }
 
-    const toggleMusicBtn = document.getElementById("toggleMusicBtn");
-    toggleMusicBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (bgAudio.paused) bgAudio.play().catch(() => {});
-      else bgAudio.pause();
-    });
+    // ساخت بافت‌های روی‌تایم برای کیفیت بصری بهتر
+    function makeCanvasTexture(drawFn, repeatX = 1, repeatY = 1, isColor = true) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      drawFn(ctx, 256, 256);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const grassTex = makeCanvasTexture((ctx, w, h) => {
+      ctx.fillStyle = "#2f472c";
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2400; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        ctx.fillStyle = Math.random() > 0.5 ? "#3c5a35" : "#233621";
+        ctx.fillRect(x, y, 2, 5);
+      }
+    }, 28, 28);
+
+    const brickTex = makeCanvasTexture((ctx, w, h) => {
+      ctx.fillStyle = "#b8682b";
+      ctx.fillRect(0, 0, w, h);
+      const rows = 8, cols = 4;
+      const bh = h / rows, bw = w / cols;
+      ctx.strokeStyle = "rgba(55, 28, 12, 0.45)";
+      ctx.lineWidth = 2;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (bw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          ctx.fillStyle = (r + c) % 3 === 0 ? "#c87535" : "#a85c24";
+          ctx.fillRect(c * bw + offset + 1, r * bh + 1, bw - 2, bh - 2);
+          ctx.strokeRect(c * bw + offset, r * bh, bw, bh);
+        }
+      }
+    }, 3, 2);
+
+    const roadTex = makeCanvasTexture((ctx, w, h) => {
+      ctx.fillStyle = "#252a33";
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3000; i++) {
+        const v = 30 + Math.floor(Math.random() * 26);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      ctx.fillStyle = "#d9a944";
+      ctx.fillRect(0, h * 0.48, w * 0.55, 8);
+    }, 24, 1);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1b2738);
-    scene.fog = new THREE.FogExp2(0x1b2738, 0.022);
+    scene.background = new THREE.Color(0x162236);
+    scene.fog = new THREE.FogExp2(0x18253a, 0.017);
 
-    const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 220);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 240);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     document.body.appendChild(renderer.domElement);
 
-    // نورپردازی گرگ‌ومیش
-    scene.add(new THREE.HemisphereLight(0x88a9d6, 0x2c241d, 0.85));
-    const moonLight = new THREE.DirectionalLight(0xc7dcff, 1.1);
-    moonLight.position.set(28, 42, 22);
-    moonLight.castShadow = true;
-    scene.add(moonLight);
+    // نورپردازی غروب/گرگ‌ومیش
+    const hemiLight = new THREE.HemisphereLight(0x9ec0eb, 0x3b2c20, 0.95);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffb978, 1.55);
+    sunLight.position.set(34, 36, 26);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 120;
+    const d = 32;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
 
     const colliders = [];
-    const addBox = (w, h, d, x, y, z, color, collide = true) => {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.85 })
-      );
+    const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true) => {
+      const material = matOrColor?.isMaterial
+        ? matOrColor
+        : new THREE.MeshStandardMaterial({ color: matOrColor, roughness: 0.82, metalness: 0.05 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, dBox), material);
       mesh.position.set(x, y, z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -180,97 +232,217 @@
       if (collide) {
         colliders.push(new THREE.Box3().setFromCenterAndSize(
           new THREE.Vector3(x, y, z),
-          new THREE.Vector3(w, h, d)
+          new THREE.Vector3(w, h, dBox)
         ));
       }
       return mesh;
     };
 
-    // زمین و خیابان محله
+    // زمین، خیابان و پیاده‌رو
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 180),
-      new THREE.MeshStandardMaterial({ color: 0x2c3b2d, roughness: 1 })
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    addBox(180, 0.12, 9, 0, 0.06, 14, 0x23272e, false); // آسفالت
-    addBox(180, 0.22, 3.2, 0, 0.11, 8.2, 0x6e737b, false); // پیاده‌رو
+    addBox(200, 0.14, 9.2, 0, 0.07, 14.2, new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 }), false);
+    addBox(200, 0.24, 3.3, 0, 0.12, 8.2, 0x7c838e, false);
 
-    // نرده جلوی حیاط
+    // نرده حیاط
     for (let x = -14; x <= 14; x += 2.2) {
-      if (Math.abs(x) < 2.1) continue;
-      addBox(0.16, 1.25, 0.16, x, 0.62, 6.5, 0xd8dde3);
+      if (Math.abs(x) < 2.15) continue;
+      addBox(0.18, 1.3, 0.18, x, 0.65, 6.5, 0xe8edf2);
+    }
+    addBox(11.8, 0.12, 0.2, -8.1, 1.05, 6.5, 0xe8edf2, false);
+    addBox(11.8, 0.12, 0.2, 8.1, 1.05, 6.5, 0xe8edf2, false);
+
+    // چراغ خیابان با هاله گرم
+    addBox(0.24, 5.4, 0.24, 5.6, 2.7, 8.9, 0x2b313a);
+    const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffe4a8, emissive: 0xffb347, emissiveIntensity: 2.2 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), bulbMat);
+    bulb.position.set(5.6, 5.45, 8.9);
+    scene.add(bulb);
+    const lampLight = new THREE.PointLight(0xffb454, 32, 26, 1.6);
+    lampLight.position.set(5.6, 5.2, 8.9);
+    scene.add(lampLight);
+
+    // درخت‌های استایل‌دهی‌شده اطراف خانه
+    const addTree = (x, z, scale = 1) => {
+      addBox(0.45 * scale, 2.6 * scale, 0.45 * scale, x, 1.3 * scale, z, 0x5c3c24);
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3b6938, roughness: 0.85 });
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7 * scale, 0), foliageMat);
+      c1.position.set(x, 3.3 * scale, z);
+      c1.castShadow = true;
+      scene.add(c1);
+    };
+    addTree(-11.5, -2.5, 1.15);
+    addTree(11.2, -3.5, 1.05);
+    addTree(-9.5, 4.2, 0.85);
+
+    // خانه همسایه (دو طبقه)
+    const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.82 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.72 });
+    const winMat = new THREE.MeshStandardMaterial({
+      color: 0xffcf78,
+      emissive: 0xff9d2e,
+      emissiveIntensity: 1.15,
+      roughness: 0.2
+    });
+
+    addBox(14.4, 0.4, 11.2, 0, 0.2, -2, 0x574132, false);
+    addBox(14.4, 0.36, 11.2, 0, 3.85, -2, 0x6b4f3b, false);
+
+    // همکف
+    addBox(5.2, 3.6, 0.48, -4.4, 2.0, 3.3, brickMat);
+    addBox(5.2, 3.6, 0.48, 4.4, 2.0, 3.3, brickMat);
+    addBox(3.6, 0.72, 0.48, 0, 3.46, 3.3, brickMat);
+    addBox(14.4, 3.6, 0.48, 0, 2.0, -7.3, brickMat);
+    addBox(0.48, 3.6, 11.2, -6.8, 2.0, -2, brickMat);
+    addBox(0.48, 3.6, 11.2, 6.8, 2.0, -2, brickMat);
+
+    // پنجره‌های نورانی همکف و طبقه دوم
+    for (const wx of [-4.4, 4.4]) {
+      addBox(1.8, 1.35, 0.14, wx, 2.1, 3.55, winMat, false);
+      addBox(1.95, 0.14, 0.22, wx, 1.4, 3.58, trimMat, false);
+      addBox(1.8, 1.35, 0.14, wx, 5.65, 3.55, winMat, false);
     }
 
-    // چراغ خیابان
-    const lampPost = addBox(0.22, 5.2, 0.22, 5.5, 2.6, 8.8, 0x3a4048);
-    const lampBulb = new THREE.PointLight(0xffbe6b, 26, 22, 1.6);
-    lampBulb.position.set(5.5, 5.2, 8.8);
-    scene.add(lampBulb);
+    // طبقه دوم
+    addBox(14.4, 3.2, 0.48, 0, 5.6, 3.3, brickMat);
+    addBox(14.4, 3.2, 0.48, 0, 5.6, -7.3, brickMat);
+    addBox(0.48, 3.2, 11.2, -6.8, 5.6, -2, brickMat);
+    addBox(0.48, 3.2, 11.2, 6.8, 5.6, -2, brickMat);
 
-    // خانه همسایه (دو طبقه با ورودی بازشونده)
-    const wallColor = 0xc97b38;
-    const trimColor = 0xf2ece1;
-    addBox(14, 0.4, 11, 0, 0.2, -2, 0x5c4738, false); // کف همکف
-    addBox(14, 0.35, 11, 0, 3.8, -2, 0x6d523e, false); // سقف همکف / کف طبقه دوم
-
-    // دیوارهای بیرونی با جای در جلو
-    addBox(5.2, 3.6, 0.45, -4.4, 2.0, 3.3, wallColor);
-    addBox(5.2, 3.6, 0.45, 4.4, 2.0, 3.3, wallColor);
-    addBox(3.6, 0.7, 0.45, 0, 3.45, 3.3, wallColor);
-    addBox(14, 3.6, 0.45, 0, 2.0, -7.3, wallColor);
-    addBox(0.45, 3.6, 11, -6.8, 2.0, -2, wallColor);
-    addBox(0.45, 3.6, 11, 6.8, 2.0, -2, wallColor);
-
-    // دیوارهای طبقه دوم
-    addBox(14, 3.2, 0.45, 0, 5.55, 3.3, wallColor);
-    addBox(14, 3.2, 0.45, 0, 5.55, -7.3, wallColor);
-    addBox(0.45, 3.2, 11, -6.8, 5.55, -2, wallColor);
-    addBox(0.45, 3.2, 11, 6.8, 5.55, -2, wallColor);
-
-    // سقف شیبدار ساده
+    // سقف شیبدار
     const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(10.8, 3.6, 4),
-      new THREE.MeshStandardMaterial({ color: 0x3b495e, roughness: 0.9 })
+      new THREE.ConeGeometry(11.1, 3.8, 4),
+      new THREE.MeshStandardMaterial({ color: 0x35455c, roughness: 0.88 })
     );
-    roof.position.set(0, 8.9, -2);
+    roof.position.set(0, 9.05, -2);
     roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.15, 1, 0.85);
+    roof.scale.set(1.15, 1, 0.86);
     roof.castShadow = true;
     scene.add(roof);
 
-    // پله‌های داخلی به طبقه دوم
+    // پله‌های داخلی
     for (let i = 0; i < 8; i++) {
-      addBox(1.5, 0.35, 0.55, 4.6, 0.55 + i * 0.42, -1.2 - i * 0.45, trimColor);
+      addBox(1.55, 0.36, 0.58, 4.6, 0.58 + i * 0.42, -1.2 - i * 0.45, trimMat);
     }
 
     // در ورودی تعاملی
     const doorPivot = new THREE.Group();
     doorPivot.position.set(-1.75, 1.85, 3.3);
     const doorMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3.5, 2.8, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0x5c341d, roughness: 0.7 })
+      new THREE.BoxGeometry(3.5, 2.85, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.65 })
     );
     doorMesh.position.set(1.75, 0, 0);
     doorMesh.castShadow = true;
     doorPivot.add(doorMesh);
     scene.add(doorPivot);
 
-    // چراغ‌قوه اول‌شخص
-    const flashlight = new THREE.SpotLight(0xfff1d0, 18, 28, Math.PI / 6, 0.45, 1.2);
-    camera.add(flashlight);
-    flashlight.target.position.set(0, 0, -1);
-    camera.add(flashlight.target);
-    scene.add(camera);
-
-    // حرکت و دوربین
+    // دوربین + کاراکتر اول‌شخص (دست با انگشت متحرک + چراغ‌قوه)
     const playerPos = new THREE.Vector3(0, 1.75, 12.5);
     let yaw = 0, pitch = 0, velY = 0, onGround = true;
     const keys = {};
     let doorOpen = false;
+    let torchOn = true;
     let pointerDragging = false, lastX = 0, lastY = 0;
+
+    camera.rotation.order = "YXZ";
+    scene.add(camera);
+
+    const viewModel = new THREE.Group();
+    viewModel.position.set(0.36, -0.34, -0.58);
+    camera.add(viewModel);
+
+    // استایل کارتونی/نئونی شبیه Secret Neighbor
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.78 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.68 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, metalness: 0.75, roughness: 0.32 });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3d1,
+      emissive: 0xffd27d,
+      emissiveIntensity: 3.0
+    });
+
+    // آستین و ساعد
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.24, 6, 12), sleeveMat);
+    arm.rotation.x = Math.PI * 0.46;
+    arm.position.set(0.05, -0.05, 0.24);
+    viewModel.add(arm);
+
+    // کف دست
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.13), skinMat);
+    palm.position.set(0.01, -0.01, 0.06);
+    viewModel.add(palm);
+
+    // انگشت شست متحرک روی دکمه چراغ‌قوه
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(-0.04, 0.03, 0.02);
+    const thumbMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.055, 4, 8), skinMat);
+    thumbMesh.rotation.z = -Math.PI * 0.35;
+    thumbMesh.rotation.x = -Math.PI * 0.25;
+    thumbMesh.position.set(-0.01, 0.025, -0.01);
+    thumbPivot.add(thumbMesh);
+    viewModel.add(thumbPivot);
+
+    // انگشت اشاره و بقیه انگشت‌ها دور بدنه چراغ‌قوه
+    for (let i = 0; i < 3; i++) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.065, 4, 8), skinMat);
+      finger.rotation.z = Math.PI * 0.5;
+      finger.position.set(0.055, 0.015, -0.01 - i * 0.042);
+      viewModel.add(finger);
+    }
+
+    // بدنه چراغ‌قوه
+    const bodyTorch = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.031, 0.28, 16), metalMat);
+    bodyTorch.rotation.x = Math.PI * 0.5;
+    bodyTorch.position.set(0, 0.02, -0.08);
+    viewModel.add(bodyTorch);
+
+    const headTorch = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.036, 0.075, 16), metalMat);
+    headTorch.rotation.x = Math.PI * 0.5;
+    headTorch.position.set(0, 0.02, -0.24);
+    viewModel.add(headTorch);
+
+    const lensMesh = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16), lensMat);
+    lensMesh.position.set(0, 0.02, -0.278);
+    lensMesh.rotation.y = Math.PI;
+    viewModel.add(lensMesh);
+
+    const switchBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, 0.018, 0.032),
+      new THREE.MeshStandardMaterial({ color: 0xe64833, roughness: 0.4 })
+    );
+    switchBtn.position.set(-0.028, 0.045, -0.03);
+    viewModel.add(switchBtn);
+
+    // نور SpotLight چراغ‌قوه
+    const flashlight = new THREE.SpotLight(0xfff1d4, 34, 36, Math.PI / 6.2, 0.45, 1.25);
+    flashlight.castShadow = true;
+    flashlight.shadow.mapSize.set(1024, 1024);
+    flashlight.position.set(0, 0.02, -0.28);
+    const torchTarget = new THREE.Object3D();
+    torchTarget.position.set(0, -0.04, -8);
+    viewModel.add(flashlight);
+    viewModel.add(torchTarget);
+    flashlight.target = torchTarget;
+
+    const torchBadge = document.getElementById("torchBadge");
+    const crosshairEl = document.getElementById("crosshair");
+    const promptEl = document.getElementById("prompt");
+
+    let thumbPressAnim = 0;
+    function setTorchState(state) {
+      torchOn = state;
+      flashlight.intensity = torchOn ? 34 : 0;
+      lensMat.emissiveIntensity = torchOn ? 3.2 : 0.05;
+      torchBadge.textContent = torchOn ? "چراغ‌قوه: روشن" : "چراغ‌قوه: خاموش";
+      thumbPressAnim = 1;
+    }
 
     const startOverlay = document.getElementById("startOverlay");
     const startBtn = document.getElementById("startBtn");
@@ -291,29 +463,33 @@
         lastY = e.clientY;
       }
     });
+
     renderer.domElement.addEventListener("mousedown", (e) => {
       pointerDragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
+      if (document.pointerLockElement !== renderer.domElement && startOverlay.style.display === "none") {
+        renderer.domElement.requestPointerLock?.();
+      }
     });
     window.addEventListener("mouseup", () => (pointerDragging = false));
 
     window.addEventListener("keydown", (e) => {
       keys[e.code] = true;
-      if (e.code === "KeyF") flashlight.intensity = flashlight.intensity > 0 ? 0 : 18;
+      if (e.code === "KeyF") setTorchState(!torchOn);
       if (e.code === "KeyE" && playerPos.distanceTo(new THREE.Vector3(0, 1.75, 3.3)) < 4.5) {
         doorOpen = !doorOpen;
       }
     });
     window.addEventListener("keyup", (e) => (keys[e.code] = false));
 
-    const promptEl = document.getElementById("prompt");
     const clock = new THREE.Clock();
+    let walkPhase = 0;
 
     function hitsWorld(pos, eyeHeight) {
       const box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(pos.x, pos.y - eyeHeight * 0.5, pos.z),
-        new THREE.Vector3(0.8, eyeHeight, 0.8)
+        new THREE.Vector3(0.76, eyeHeight * 0.9, 0.76)
       );
       return colliders.some((c) => box.intersectsBox(c));
     }
@@ -324,7 +500,7 @@
 
       const crouching = keys["ControlLeft"] || keys["KeyC"];
       const eyeHeight = crouching ? 1.15 : 1.75;
-      const speed = (keys["ShiftLeft"] ? 8.2 : 4.8) * (crouching ? 0.6 : 1);
+      const speed = (keys["ShiftLeft"] ? 8.4 : 4.9) * (crouching ? 0.62 : 1);
 
       const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -333,7 +509,9 @@
       if (keys["KeyS"]) move.sub(forward);
       if (keys["KeyD"]) move.add(right);
       if (keys["KeyA"]) move.sub(right);
-      if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed * dt);
+
+      const isMoving = move.lengthSq() > 0;
+      if (isMoving) move.normalize().multiplyScalar(speed * dt);
 
       const nextX = playerPos.clone().add(new THREE.Vector3(move.x, 0, 0));
       if (!hitsWorld(nextX, eyeHeight)) playerPos.x = nextX.x;
@@ -342,16 +520,15 @@
       if (!hitsWorld(nextZ, eyeHeight)) playerPos.z = nextZ.z;
 
       if (keys["Space"] && onGround) {
-        velY = 6.5;
+        velY = 6.6;
         onGround = false;
       }
-      velY -= 16 * dt;
+      velY -= 16.5 * dt;
       playerPos.y += velY * dt;
 
-      // ارتفاع کف (حیاط، همکف یا طبقه دوم)
       let floorY = eyeHeight;
-      const insideHouse = Math.abs(playerPos.x) < 6.5 && playerPos.z < 3.1 && playerPos.z > -7.1;
-      if (insideHouse && playerPos.y >= 4.15) floorY = 4.15 + eyeHeight;
+      const insideHouse = Math.abs(playerPos.x) < 6.45 && playerPos.z < 3.05 && playerPos.z > -7.05;
+      if (insideHouse && playerPos.y >= 4.2) floorY = 4.2 + eyeHeight;
       else if (insideHouse) floorY = 0.4 + eyeHeight;
 
       if (playerPos.y <= floorY) {
@@ -360,23 +537,34 @@
         onGround = true;
       }
 
-      const targetDoorRot = doorOpen ? -Math.PI * 0.55 : 0;
-      doorPivot.rotation.y = THREE.MathUtils.lerp(doorPivot.rotation.y, targetDoorRot, 0.12);
+      const targetDoorRot = doorOpen ? -Math.PI * 0.56 : 0;
+      doorPivot.rotation.y = THREE.MathUtils.lerp(doorPivot.rotation.y, targetDoorRot, 0.14);
 
-      camera.position.copy(playerPos);
-      camera.rotation.order = "YXZ";
+      // انیمیشن راه رفتن و حرکت انگشت شست چراغ‌قوه
+      if (isMoving && onGround) walkPhase += dt * (keys["ShiftLeft"] ? 13 : 8.5);
+      thumbPressAnim = Math.max(0, thumbPressAnim - dt * 4.5);
+
+      const bobX = Math.cos(walkPhase * 0.5) * 0.018;
+      const bobY = Math.abs(Math.sin(walkPhase)) * 0.022;
+      viewModel.position.set(0.36 + bobX, -0.34 - bobY, -0.58);
+      thumbPivot.rotation.x = thumbPressAnim * 0.55;
+      switchBtn.position.y = 0.045 - thumbPressAnim * 0.01;
+
+      camera.position.set(playerPos.x, playerPos.y + bobY * 0.45, playerPos.z);
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
 
-      promptEl.style.display =
-        playerPos.distanceTo(new THREE.Vector3(0, 1.75, 3.3)) < 4.5 ? "block" : "none";
+      const nearDoor = playerPos.distanceTo(new THREE.Vector3(0, 1.75, 3.3)) < 4.5;
+      promptEl.style.display = nearDoor ? "block" : "none";
       promptEl.textContent = doorOpen ? "E - بستن در" : "E - باز کردن در";
+      crosshairEl.classList.toggle("active", nearDoor);
 
       window.RastMultiplayerHook.onLocalState?.({
         x: playerPos.x,
         y: playerPos.y,
         z: playerPos.z,
-        yaw
+        yaw,
+        torchOn
       });
 
       renderer.render(scene, camera);

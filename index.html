@@ -87,6 +87,21 @@
       cursor: pointer;
       box-shadow: 0 10px 30px rgba(240, 154, 50, 0.35);
     }
+    #errBanner {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      background: rgba(140, 24, 24, 0.92);
+      border: 1px solid rgba(255, 160, 160, 0.6);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      direction: ltr;
+      text-align: left;
+      display: none;
+      z-index: 30;
+    }
   </style>
 </head>
 <body>
@@ -104,6 +119,31 @@
   <div id="startOverlay">
     <button id="startBtn" type="button">ورود به محله (اول‌شخص)</button>
   </div>
+  <div id="errBanner"></div>
+
+  <script>
+    // اتصال مستقل دکمه شروع تا خطای ماژول باعث قفل شدن ورود نشود
+    window.__gameStarted = false;
+    window.__showErr = (msg) => {
+      const el = document.getElementById("errBanner");
+      if (!el) return;
+      el.style.display = "block";
+      el.textContent = "Error: " + msg;
+    };
+    window.addEventListener("error", (e) => {
+      if (e?.message) window.__showErr(e.message);
+    });
+    window.addEventListener("unhandledrejection", (e) => {
+      window.__showErr(e?.reason?.message || String(e?.reason || "Promise error"));
+    });
+    document.getElementById("startBtn").addEventListener("click", () => {
+      window.__gameStarted = true;
+      document.getElementById("startOverlay").style.display = "none";
+      const canvas = document.querySelector("canvas");
+      canvas?.requestPointerLock?.();
+      window.__playBgAudio?.();
+    });
+  </script>
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
@@ -119,6 +159,9 @@
     const bgAudio = new Audio(encodeURI("./14. Old Ambience 3 (Basement Door Open).mp3"));
     bgAudio.loop = true;
     bgAudio.preload = "metadata";
+    window.__playBgAudio = () => {
+      if (bgAudio.paused) bgAudio.play().catch(() => {});
+    };
 
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -230,9 +273,11 @@
     renderer.toneMappingExposure = 1.18;
     document.body.appendChild(renderer.domElement);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.42;
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.42;
+    } catch (_) {}
 
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(180, 32, 20),
@@ -285,7 +330,6 @@
     sunLight.shadow.bias = -0.0004;
     scene.add(sunLight);
 
-    // هر آیتم برخوردی ارتفاع کف و سقف هم دارد تا رد شدن از دیوار یا تیرآهن ممکن نباشد
     const colliders = [];
     const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true) => {
       const material = matOrColor?.isMaterial
@@ -319,7 +363,6 @@
       addBox(2.2, 0.1, 0.82, 0, 0.06, pz, 0x9aa0aa, false);
     }
 
-    // نرده‌های حیاط با برخورد واقعی
     for (let x = -15; x <= 15; x += 2.2) {
       if (Math.abs(x) < 2.2) continue;
       addBox(0.22, 1.35, 0.22, x, 0.675, 6.8, 0xe8edf2, true);
@@ -327,7 +370,6 @@
     addBox(12.6, 1.25, 0.28, -8.6, 0.625, 6.8, 0xe8edf2, true);
     addBox(12.6, 1.25, 0.28, 8.6, 0.625, 6.8, 0xe8edf2, true);
 
-    // چراغ خیابان + ستون برخوردی
     addBox(0.35, 5.6, 0.35, 5.8, 2.8, 9.6, 0x2b313a, true);
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.3, 16, 16),
@@ -339,7 +381,6 @@
     lampLight.position.set(5.8, 5.4, 9.6);
     scene.add(lampLight);
 
-    // درخت‌های چندشاخه + برخورد تنه
     function addOrganicTree(x, z, scale = 1) {
       const g = new THREE.Group();
       g.position.set(x, 0, z);
@@ -384,27 +425,23 @@
     const floorMat = new THREE.MeshStandardMaterial({ map: woodFloorTex, roughness: 0.75 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.68 });
     const beamMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.82 });
-    const glassMat = new THREE.MeshPhysicalMaterial({
+    const glassMat = new THREE.MeshStandardMaterial({
       color: 0xffd78a,
       emissive: 0xff9b29,
       emissiveIntensity: 1.25,
-      roughness: 0.12,
-      transmission: 0.25,
+      roughness: 0.18,
       transparent: true,
-      opacity: 0.92
+      opacity: 0.9
     });
 
-    // کف همکف و طبقه دوم
     addBox(16.4, 0.4, 13.2, 0, 0.2, -2.4, floorMat, false);
     addBox(16.4, 0.36, 13.2, 0, 3.9, -2.4, floorMat, false);
 
-    // تیرآهن‌ها و ستون‌های داخلی (با برخورد کامل تا از آن‌ها رد نشوی)
     for (const bx of [-5.2, 0, 5.2]) {
       addBox(0.38, 3.6, 0.38, bx, 2.0, -2.4, beamMat, true);
       addBox(0.38, 0.32, 12.6, bx, 3.72, -2.4, beamMat, true);
     }
 
-    // زیرزمین
     const basementMat = new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 0.92 });
     addBox(11.6, 0.35, 7.6, -1.6, -3.1, -2.4, basementMat, false);
     addBox(11.6, 3.2, 0.5, -1.6, -1.5, -6.2, basementMat, true);
@@ -416,7 +453,6 @@
       addBox(1.5, 0.28, 0.48, -5.6, -0.35 - i * 0.36, -0.6 - i * 0.42, trimMat, false);
     }
 
-    // دیوارهای بیرونی همکف (ضخیم و بدون سوراخ اضافه)
     addBox(6.2, 3.6, 0.6, -5.1, 2.0, 4.1, brickMat, true);
     addBox(6.2, 3.6, 0.6, 5.1, 2.0, 4.1, brickMat, true);
     addBox(4.0, 0.85, 0.6, 0, 3.55, 4.1, brickMat, true);
@@ -424,11 +460,9 @@
     addBox(0.6, 3.6, 13.2, -7.95, 2.0, -2.4, brickMat, true);
     addBox(0.6, 3.6, 13.2, 7.95, 2.0, -2.4, brickMat, true);
 
-    // دیوار داخلی
     addBox(0.4, 3.6, 5.2, 2.4, 2.0, -5.8, trimMat, true);
     addBox(4.2, 3.6, 0.4, 4.5, 2.0, -2.4, trimMat, true);
 
-    // پنجره‌ها
     for (const wx of [-5.2, 5.2]) {
       addBox(2.0, 1.4, 0.14, wx, 2.15, 4.44, glassMat, false);
       addBox(2.22, 0.14, 0.28, wx, 2.86, 4.48, trimMat, false);
@@ -436,7 +470,6 @@
       addBox(2.0, 1.4, 0.14, wx, 5.75, 4.44, glassMat, false);
     }
 
-    // دیوارهای طبقه دوم
     addBox(16.4, 3.3, 0.6, 0, 5.7, 4.1, brickMat, true);
     addBox(16.4, 3.3, 0.6, 0, 5.7, -8.9, brickMat, true);
     addBox(0.6, 3.3, 13.2, -7.95, 5.7, -2.4, brickMat, true);
@@ -456,7 +489,6 @@
       addBox(1.7, 0.34, 0.56, 5.8, 0.56 + i * 0.4, -0.5 - i * 0.46, trimMat, false);
     }
 
-    // مبلمان با برخورد واقعی
     const sofaMat = new THREE.MeshStandardMaterial({ color: 0x7d2d2d, roughness: 0.84 });
     addBox(3.2, 0.65, 1.05, -2.2, 0.72, -5.8, sofaMat, true);
     addBox(3.2, 0.95, 0.32, -2.2, 1.1, -6.2, sofaMat, true);
@@ -466,7 +498,6 @@
     warmIndoor.position.set(0, 3.2, -2.2);
     scene.add(warmIndoor);
 
-    // در ورودی تعاملی + باکس برخوردی پویا
     const doorPivot = new THREE.Group();
     doorPivot.position.set(-1.9, 1.85, 4.1);
     const doorMesh = new THREE.Mesh(
@@ -489,7 +520,6 @@
       new THREE.Vector3(1.95, 3.4, 4.5)
     );
 
-    // شخصیت انسان‌مانند همسایه
     function createStylizedNeighbor() {
       const root = new THREE.Group();
       const coatMat = new THREE.MeshStandardMaterial({ color: 0x8f4a1e, roughness: 0.76 });
@@ -593,7 +623,6 @@
     neighbor.position.set(-2.5, 0.0, 5.2);
     scene.add(neighbor);
 
-    // دوربین + دست اول‌شخص با انگشت متحرک و چراغ‌قوه
     const playerPos = new THREE.Vector3(0, 1.75, 13.0);
     let yaw = 0, pitch = 0, velY = 0, onGround = true;
     const keys = {};
@@ -689,14 +718,6 @@
       thumbPressAnim = 1;
     }
 
-    const startOverlay = document.getElementById("startOverlay");
-    const startBtn = document.getElementById("startBtn");
-    startBtn.addEventListener("click", () => {
-      startOverlay.style.display = "none";
-      renderer.domElement.requestPointerLock?.();
-      if (bgAudio.paused) bgAudio.play().catch(() => {});
-    });
-
     document.addEventListener("mousemove", (e) => {
       if (document.pointerLockElement === renderer.domElement) {
         yaw -= e.movementX * 0.0022;
@@ -713,7 +734,7 @@
       pointerDragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
-      if (document.pointerLockElement !== renderer.domElement && startOverlay.style.display === "none") {
+      if (document.pointerLockElement !== renderer.domElement && window.__gameStarted) {
         renderer.domElement.requestPointerLock?.();
       }
     });
@@ -790,7 +811,6 @@
       const targetDoorRot = doorOpen ? -Math.PI * 0.56 : 0;
       doorPivot.rotation.y = THREE.MathUtils.lerp(doorPivot.rotation.y, targetDoorRot, 0.14);
 
-      // گشت‌زنی ایمن همسایه در حیاط جلویی (بدون عبور از نرده یا دیوار)
       const patrolX = Math.sin(elapsed * 0.45) * 4.5;
       const patrolZ = 5.3 + Math.cos(elapsed * 0.45) * 0.45;
       const dx = patrolX - neighbor.position.x;

@@ -263,7 +263,6 @@
     lampLight.position.set(5.6, 5.2, 8.9);
     scene.add(lampLight);
 
-    // درخت‌های چندشاخه و پرجزئیات
     const addTree = (x, z, scale = 1) => {
       const g = new THREE.Group();
       g.position.set(x, 0, z);
@@ -335,11 +334,11 @@
       roughness: 0.2
     });
 
-    // کف همکف و سقف طبقه دوم با دهانه باز تمیز برای راه‌پله (x: 3.4 تا 6.55، z: -6.2 تا 2.6)
+    // کف همکف و سقف طبقه دوم با دهانه باز برای راه‌پله
     addBox(14.4, 0.4, 11.2, 0, 0.2, -2, 0x574132, false);
-    addBox(10.2, 0.36, 11.2, -1.7, 3.85, -2, floorMat, true);       // چپ و وسط سقف همکف
-    addBox(4.2, 0.36, 1.3, 5.1, 3.85, 2.75, floorMat, true);        // نوار جلوی دهانه پله
-    addBox(4.2, 0.36, 1.3, 5.1, 3.85, -6.65, floorMat, true);       // نوار پشت دهانه پله
+    addBox(10.2, 0.36, 11.2, -1.7, 3.85, -2, floorMat, true);
+    addBox(4.2, 0.36, 1.5, 5.1, 3.85, 2.65, floorMat, true);
+    addBox(4.2, 0.36, 1.5, 5.1, 3.85, -6.55, floorMat, true);
 
     // دیوارهای طبقه اول
     addBox(5.2, 3.6, 0.48, -4.4, 2.0, 3.3, brickMat);
@@ -371,26 +370,30 @@
     roof.castShadow = true;
     scene.add(roof);
 
-    // راه‌پله کاملاً بدون تداخل (از z = 1.9 تا z = -5.6 به سمت بالا تا y = 4.03)
+    // راه‌پله پیوسته و دیوارکوب واقعیِ بدون معلق ماندن در هوا
     const stairSteps = [];
     const stepCount = 14;
     for (let i = 0; i < stepCount; i++) {
       const t = i / (stepCount - 1);
       const stepY = 0.56 + t * 3.42;
-      const stepZ = 1.9 - t * 7.2;
+      const stepZ = 1.8 - t * 6.9;
       addBox(2.2, 0.22, 0.62, 5.05, stepY, stepZ, trimMat, false);
       stairSteps.push({
-        xMin: 3.75,
+        xMin: 3.85,
         xMax: 6.35,
-        zMin: stepZ - 0.44,
-        zMax: stepZ + 0.44,
+        zMin: stepZ - 0.42,
+        zMax: stepZ + 0.42,
         topY: stepY + 0.11
       });
     }
-    // نرده کوتاه و تمیز فقط کنار راه‌پله (بیرون از مسیر قدم زدن)
-    addBox(0.1, 0.92, 7.3, 3.72, 2.35, -1.65, 0x5c3c24, true);
+    // دیواره زیرین پله (از کف همکف 0.4 تا 3.9) + ستون‌های نرده تا کاملاً روی زمین بنشیند
+    addBox(0.18, 3.5, 7.2, 3.75, 2.15, -1.65, 0x5c3c24, true);
+    for (let rz = -5.0; rz <= 1.8; rz += 1.35) {
+      addBox(0.12, 0.95, 0.12, 3.75, 4.35, rz, trimMat, false);
+    }
+    addBox(0.16, 0.1, 7.2, 3.75, 4.82, -1.65, 0x4b2f1d, false);
 
-    // در ورودی با قاب، پنل‌های برجسته، پنجره کوچک و دستگیره طلایی
+    // در ورودی با قاب و برخورد پویا
     const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });
     addBox(0.24, 3.1, 0.42, -1.85, 1.95, 3.3, doorFrameMat, true);
     addBox(0.24, 3.1, 0.42, 1.85, 1.95, 3.3, doorFrameMat, true);
@@ -423,11 +426,16 @@
     doorPivot.add(doorHandle);
     scene.add(doorPivot);
 
+    const doorCollider = new THREE.Box3(
+      new THREE.Vector3(-1.75, 0.4, 3.05),
+      new THREE.Vector3(1.75, 3.3, 3.55)
+    );
+
     const playerPos = new THREE.Vector3(0, 1.75, 12.5);
     let yaw = 0, pitch = 0, velY = 0, onGround = true;
-    let smoothFloorFeetY = 0;
     const keys = {};
-    let doorOpen = false;
+    let doorWantedOpen = false;
+    let doorCurrentRot = 0;
     let torchOn = true;
     let pointerDragging = false, lastX = 0, lastY = 0;
 
@@ -552,7 +560,7 @@
       if (e.code === "KeyF") setTorchState(!torchOn);
       if (e.code === "KeyE") {
         const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3);
-        if (dDoor < 4.5 && playerPos.y < 3.6) doorOpen = !doorOpen;
+        if (dDoor < 4.5 && playerPos.y < 3.6) doorWantedOpen = !doorWantedOpen;
       }
     });
     window.addEventListener("keyup", (e) => (keys[e.code] = false));
@@ -560,14 +568,23 @@
     const clock = new THREE.Clock();
     let walkPhase = 0;
 
+    function isPlayerBlockingDoor() {
+      const pBox = new THREE.Box3(
+        new THREE.Vector3(playerPos.x - 0.55, 0.2, playerPos.z - 0.55),
+        new THREE.Vector3(playerPos.x + 0.55, 3.2, playerPos.z + 0.55)
+      );
+      return pBox.intersectsBox(doorCollider);
+    }
+
     function hitsWorld(pos, eyeHeight) {
       const feetY = pos.y - eyeHeight;
       const box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(pos.x, feetY + eyeHeight * 0.52, pos.z),
         new THREE.Vector3(0.7, eyeHeight * 0.85, 0.7)
       );
+      // اگر در کاملاً بسته نشده (کمتر از 0.35 رادیان باز است)، برخورد در را فعال نگه دار
+      if (doorCurrentRot > -0.35 && box.intersectsBox(doorCollider)) return true;
       for (const c of colliders) {
-        // نادیده گرفتن کفِ زیر پا برای جلوگیری از گیر کردن روی سقف همکف یا پله‌ها
         if (c.maxY <= feetY + 0.45) continue;
         if (box.intersectsBox(c.box)) return true;
       }
@@ -578,7 +595,7 @@
       let best = -Infinity;
       for (const st of stairSteps) {
         if (x >= st.xMin && x <= st.xMax && z >= st.zMin && z <= st.zMax) {
-          if (st.topY <= currentFeetY + 0.75 && st.topY > best) best = st.topY;
+          if (st.topY <= currentFeetY + 0.85 && st.topY > best) best = st.topY;
         }
       }
       return best;
@@ -617,14 +634,18 @@
       playerPos.y += velY * dt;
 
       const currentFeetY = playerPos.y - eyeHeight;
-      let floorFeetY = 0;
       const insideHouse = Math.abs(playerPos.x) < 6.45 && playerPos.z < 3.05 && playerPos.z > -7.05;
-      if (insideHouse && currentFeetY >= 3.65) floorFeetY = 4.03;
-      else if (insideHouse) floorFeetY = 0.4;
+      const inStairWell = playerPos.x >= 3.85 && playerPos.x <= 6.35 && playerPos.z >= -5.6 && playerPos.z <= 2.25;
 
-      const stairY = getStairHeight(playerPos.x, playerPos.z, currentFeetY);
-      const onStairs = stairY > floorFeetY;
-      if (onStairs) floorFeetY = stairY;
+      let floorFeetY = 0;
+      if (insideHouse) {
+        if (inStairWell) {
+          const stairY = getStairHeight(playerPos.x, playerPos.z, currentFeetY);
+          floorFeetY = stairY > -Infinity ? stairY : (currentFeetY >= 3.5 ? 4.03 : 0.4);
+        } else {
+          floorFeetY = currentFeetY >= 3.5 ? 4.03 : 0.4;
+        }
+      }
 
       const targetFloorY = floorFeetY + eyeHeight;
       if (playerPos.y <= targetFloorY) {
@@ -633,31 +654,33 @@
         onGround = true;
       }
 
-      smoothFloorFeetY = THREE.MathUtils.lerp(smoothFloorFeetY, floorFeetY, Math.min(1, dt * 14));
+      // بستن در فقط وقتی بازیکن روی در نیست، با سرعت طبیعیِ الهام‌گرفته از Secret Neighbor
+      const targetDoorRot = doorWantedOpen ? -Math.PI * 0.56 : 0;
+      if (doorWantedOpen || !isPlayerBlockingDoor()) {
+        const maxStep = (doorWantedOpen ? 4.6 : 2.3) * dt;
+        const diff = targetDoorRot - doorCurrentRot;
+        doorCurrentRot += THREE.MathUtils.clamp(diff, -maxStep, maxStep);
+      }
+      doorPivot.rotation.y = doorCurrentRot;
 
-      const targetDoorRot = doorOpen ? -Math.PI * 0.56 : 0;
-      doorPivot.rotation.y = THREE.MathUtils.lerp(doorPivot.rotation.y, targetDoorRot, 0.14);
-
-      if (isMoving && onGround) walkPhase += dt * (keys["ShiftLeft"] ? 13 : onStairs ? 10.5 : 8.5);
+      if (isMoving && onGround) walkPhase += dt * (keys["ShiftLeft"] ? 12.5 : 8.2);
       thumbPressAnim = Math.max(0, thumbPressAnim - dt * 4.5);
 
-      const bobX = Math.cos(walkPhase * 0.5) * (onStairs ? 0.024 : 0.018);
-      const bobY = Math.abs(Math.sin(walkPhase)) * (onStairs ? 0.036 : 0.022);
-      const stairTilt = onStairs && isMoving ? -0.045 : 0;
+      const bobX = Math.cos(walkPhase * 0.5) * 0.016;
+      const bobY = Math.abs(Math.sin(walkPhase)) * (inStairWell && isMoving ? 0.024 : 0.018);
 
       viewModel.position.set(0.36 + bobX, -0.34 - bobY, -0.58);
-      viewModel.rotation.x = THREE.MathUtils.lerp(viewModel.rotation.x, stairTilt, Math.min(1, dt * 10));
+      viewModel.rotation.x = THREE.MathUtils.lerp(viewModel.rotation.x, 0, Math.min(1, dt * 10));
       thumbPivot.rotation.x = thumbPressAnim * 0.55;
       switchBtn.position.y = 0.045 - thumbPressAnim * 0.01;
 
-      const cameraFeetY = onStairs ? smoothFloorFeetY : currentFeetY;
-      camera.position.set(playerPos.x, cameraFeetY + eyeHeight + bobY * 0.55, playerPos.z);
+      camera.position.set(playerPos.x, playerPos.y + bobY * 0.4, playerPos.z);
       camera.rotation.y = yaw;
-      camera.rotation.x = pitch + (onStairs && isMoving ? Math.sin(walkPhase) * 0.012 : 0);
+      camera.rotation.x = pitch;
 
       const nearDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3) < 4.5 && playerPos.y < 3.6;
       promptEl.style.display = nearDoor ? "block" : "none";
-      promptEl.textContent = doorOpen ? "E - بستن در" : "E - باز کردن در";
+      promptEl.textContent = doorWantedOpen ? "E - بستن در" : "E - باز کردن در";
       crosshairEl.classList.toggle("active", nearDoor);
 
       window.RastMultiplayerHook.onLocalState?.({

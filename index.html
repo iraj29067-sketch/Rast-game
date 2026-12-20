@@ -2,10 +2,10 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>Secret Neighbor - Rast Game</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       width: 100%;
       height: 100%;
@@ -13,6 +13,7 @@
       background: #0c111a;
       font-family: Tahoma, sans-serif;
       color: #fff;
+      touch-action: none;
     }
     #hud {
       position: fixed;
@@ -87,18 +88,100 @@
       cursor: pointer;
       box-shadow: 0 10px 30px rgba(240, 154, 50, 0.35);
     }
+
+    /* کنترل لمسی فقط برای گوشی/تبلت */
+    #mobileControls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+    body.is-touch #mobileControls {
+      display: block;
+    }
+    body.is-touch #statusText {
+      font-size: 11px;
+    }
+    #joyZone {
+      position: fixed;
+      left: 20px;
+      bottom: 24px;
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: rgba(14, 20, 31, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #joyKnob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 0 -24px;
+      border-radius: 50%;
+      background: rgba(240, 154, 50, 0.78);
+      border: 2px solid rgba(255, 255, 255, 0.75);
+    }
+    #lookZone {
+      position: fixed;
+      right: 0;
+      top: 64px;
+      bottom: 168px;
+      width: 54vw;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #touchActions {
+      position: fixed;
+      right: 18px;
+      bottom: 24px;
+      display: grid;
+      grid-template-columns: repeat(2, 62px);
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .tBtn {
+      height: 54px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(14, 20, 31, 0.72);
+      color: #fff;
+      font-family: Tahoma, sans-serif;
+      font-size: 13px;
+      font-weight: bold;
+      touch-action: none;
+    }
+    .tBtn.primary {
+      background: rgba(240, 154, 50, 0.85);
+      color: #121212;
+    }
   </style>
 </head>
 <body>
   <div id="hud">
     <div id="topBar">
       <div class="panel" id="statusText">
-        WASD: حرکت | Shift: دویدن | Space: پرش | Ctrl/C: نشستن | F: چراغ‌قوه | E: در
+        WASD: حرکت | Shift: دویدن | Space: پرش | Ctrl/C: نشستن | F: چراغ‌قوه | E: در/کشو
       </div>
       <div class="panel" id="torchBadge">چراغ‌قوه: روشن</div>
     </div>
     <div id="crosshair"></div>
-    <div id="prompt">E - باز کردن در</div>
+    <div id="prompt">E - تعامل</div>
+  </div>
+
+  <div id="mobileControls">
+    <div id="joyZone"><div id="joyKnob"></div></div>
+    <div id="lookZone"></div>
+    <div id="touchActions">
+      <button class="tBtn primary" id="mInteractBtn" type="button">E</button>
+      <button class="tBtn" id="mJumpBtn" type="button">پرش</button>
+      <button class="tBtn" id="mTorchBtn" type="button">نور</button>
+      <button class="tBtn" id="mCrouchBtn" type="button">نشستن</button>
+    </div>
   </div>
 
   <div id="startOverlay">
@@ -107,6 +190,12 @@
 
   <script type="module">
     import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
+
+    const isTouchDevice =
+      window.matchMedia("(pointer: coarse)").matches ||
+      "ontouchstart" in window ||
+      navigator.maxTouchPoints > 0;
+    if (isTouchDevice) document.body.classList.add("is-touch");
 
     window.RastMultiplayerHook = {
       roomId: "neighbor-lobby-01",
@@ -131,7 +220,7 @@
       navigator.mediaSession.setActionHandler("pause", () => bgAudio.pause());
     }
 
-    // موتور صدای قدم و جیرجیر در (Web Audio API)
+    // موتور صدای قدم، جیرجیر لولای در (بدون صدای توپ) و کشیده شدن چوب کشو
     let audioCtx = null;
     function ensureAudioCtx() {
       if (!audioCtx) {
@@ -146,21 +235,20 @@
     function playFootstep(surface = "grass", running = false) {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      const bufferSize = Math.floor(audioCtx.sampleRate * 0.09);
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.085);
       const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.32));
       }
-
       const noise = audioCtx.createBufferSource();
       noise.buffer = buffer;
 
       const filter = audioCtx.createBiquadFilter();
       filter.type = "bandpass";
       if (surface === "wood") {
-        filter.frequency.setValueAtTime(running ? 420 : 310, now);
-        filter.Q.setValueAtTime(1.8, now);
+        filter.frequency.setValueAtTime(running ? 430 : 320, now);
+        filter.Q.setValueAtTime(1.6, now);
       } else if (surface === "road") {
         filter.frequency.setValueAtTime(running ? 1150 : 900, now);
         filter.Q.setValueAtTime(1.1, now);
@@ -170,9 +258,8 @@
       }
 
       const gain = audioCtx.createGain();
-      const vol = running ? 0.16 : 0.095;
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      gain.gain.setValueAtTime(running ? 0.15 : 0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
       noise.connect(filter);
       filter.connect(gain);
@@ -183,31 +270,56 @@
     function playDoorCreak(opening = true) {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      const dur = 0.34;
-
+      const dur = 0.26;
       const osc = audioCtx.createOscillator();
-      osc.type = "sawtooth";
-      const startFreq = opening ? 240 : 310;
-      const endFreq = opening ? 430 : 185;
-      osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.65);
-      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.85, now + dur);
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(opening ? 390 : 330, now);
+      osc.frequency.linearRampToValueAtTime(opening ? 520 : 260, now + dur * 0.7);
 
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(980, now);
-      filter.Q.setValueAtTime(9.5, now);
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.setValueAtTime(280, now);
 
       const gain = audioCtx.createGain();
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.075, now + 0.05);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
-      osc.connect(filter);
-      filter.connect(gain);
+      osc.connect(hp);
+      hp.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(now);
       osc.stop(now + dur + 0.02);
+    }
+
+    function playDrawerWoodSound(opening = true) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const dur = 0.22;
+      const bufferSize = Math.floor(audioCtx.sampleRate * dur);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        const env = Math.sin((i / bufferSize) * Math.PI);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(opening ? 290 : 240, now);
+      filter.frequency.linearRampToValueAtTime(opening ? 380 : 195, now + dur);
+      filter.Q.setValueAtTime(3.2, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.004, now + dur);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
     }
 
     function makeCanvasTexture(drawFn, repeatX = 1, repeatY = 1, isColor = true) {
@@ -293,6 +405,8 @@
     scene.add(sunLight);
 
     const colliders = [];
+    const drawers = [];
+
     const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true, isStair = false) => {
       const material = matOrColor?.isMaterial
         ? matOrColor
@@ -317,6 +431,8 @@
     };
 
     const brassHandleMat = new THREE.MeshStandardMaterial({ color: 0xf2c96b, metalness: 0.8, roughness: 0.25 });
+
+    // کمدهای دوکشو بلند و کوچک دوکشو با کشوهای بازشونده و صدای چوب
     function addNeighborCabinet(variant, x, floorY, z, rotY, colorHex) {
       const g = new THREE.Group();
       g.position.set(x, floorY, z);
@@ -330,27 +446,42 @@
       const h = isTall ? 2.15 : 1.02;
       const dBox = isTall ? 0.62 : 0.54;
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dBox), bodyMat);
-      body.position.y = h * 0.5;
+      // بدنه اصلی (کمی عقب‌تر تا کشوها بیرون بیایند)
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.08, dBox - 0.08), bodyMat);
+      body.position.set(0, 0.08 + (h - 0.08) * 0.5, -0.04);
       body.castShadow = true;
       body.receiveShadow = true;
       g.add(body);
 
-      const drawerH = (h - 0.22) * 0.5;
+      const drawerH = (h - 0.24) * 0.5;
       for (let i = 0; i < 2; i++) {
         const dy = 0.14 + i * (drawerH + 0.05) + drawerH * 0.5;
-        const front = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, drawerH - 0.04, 0.06), bodyMat);
-        front.position.set(0, dy, dBox * 0.5 + 0.02);
+        const drawerGroup = new THREE.Group();
+        drawerGroup.position.set(0, dy, 0);
+
+        const front = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, drawerH - 0.04, 0.08), bodyMat);
+        front.position.set(0, 0, dBox * 0.5 - 0.02);
         front.castShadow = true;
-        g.add(front);
+        drawerGroup.add(front);
 
         const border = new THREE.Mesh(new THREE.BoxGeometry(w - 0.28, drawerH - 0.18, 0.03), trimMat);
-        border.position.set(0, dy, dBox * 0.5 + 0.045);
-        g.add(border);
+        border.position.set(0, 0, dBox * 0.5 + 0.015);
+        drawerGroup.add(border);
 
         const handle = new THREE.Mesh(new THREE.BoxGeometry(isTall ? 0.28 : 0.22, 0.055, 0.06), brassHandleMat);
-        handle.position.set(0, dy, dBox * 0.5 + 0.08);
-        g.add(handle);
+        handle.position.set(0, 0, dBox * 0.5 + 0.05);
+        drawerGroup.add(handle);
+
+        g.add(drawerGroup);
+
+        const worldAnchor = new THREE.Vector3(0, floorY + dy, dBox * 0.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(new THREE.Vector3(x, 0, z));
+        drawers.push({
+          group: drawerGroup,
+          open: false,
+          progress: 0,
+          pullDist: isTall ? 0.42 : 0.34,
+          worldPos: worldAnchor
+        });
       }
 
       for (const px of [-w * 0.38, w * 0.38]) {
@@ -509,7 +640,7 @@
     roof.castShadow = true;
     scene.add(roof);
 
-    // کمدهای دوکشو بلند و کمدهای کوچک دوکشو در طبقه اول و دوم
+    // کمدهای دوکشو بلند و کوچک دوکشو در طبقه اول و دوم
     addNeighborCabinet("tall2", -5.9, 0.4, -5.8, Math.PI * 0.5, 0xe69a28);
     addNeighborCabinet("tall2", -2.2, 0.4, -6.65, 0, 0x3b96a8);
     addNeighborCabinet("small2", -5.9, 0.4, -2.5, Math.PI * 0.5, 0xd95f43);
@@ -520,7 +651,7 @@
     addNeighborCabinet("small2", -5.9, 4.03, 1.4, Math.PI * 0.5, 0xd95f43);
     addNeighborCabinet("small2", 1.8, 4.03, 2.75, Math.PI, 0x4b78a6);
 
-    // راه‌پله پیوسته با برخورد واقعی (جلوگیری از رد شدن هنگام حرکت در همکف یا برگشت)
+    // راه‌پله پیوسته با برخورد واقعی
     const stairSteps = [];
     const stepCount = 14;
     for (let i = 0; i < stepCount; i++) {
@@ -542,36 +673,36 @@
     }
     addBox(0.16, 0.1, 7.2, 3.75, 4.82, -1.65, 0x4b2f1d, false);
 
-    // در ورودی با قاب و برخورد دقیق بر اساس زاویه واقعی در
+    // در ورودی با قاب و تیرآهنِ بالایی (بدون رد شدن در هنگام باز/بسته شدن)
     const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });
     addBox(0.24, 3.1, 0.42, -1.85, 1.95, 3.3, doorFrameMat, true);
     addBox(0.24, 3.1, 0.42, 1.85, 1.95, 3.3, doorFrameMat, true);
-    addBox(3.95, 0.26, 0.46, 0, 3.42, 3.3, doorFrameMat, false);
+    addBox(3.95, 0.26, 0.46, 0, 3.42, 3.3, doorFrameMat, true);
 
     const doorPivot = new THREE.Group();
-    doorPivot.position.set(-1.75, 1.85, 3.3);
+    doorPivot.position.set(-1.72, 1.85, 3.3);
     const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x6b3a1e, roughness: 0.62 });
     const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0x522a13, roughness: 0.68 });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xe5be63, metalness: 0.82, roughness: 0.28 });
 
-    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.85, 0.2), doorWoodMat);
-    doorMesh.position.set(1.75, 0, 0);
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.38, 2.82, 0.2), doorWoodMat);
+    doorMesh.position.set(1.69, 0, 0);
     doorMesh.castShadow = true;
     doorPivot.add(doorMesh);
 
-    const topPanel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.85, 0.06), doorPanelMat);
-    topPanel.position.set(1.0, 0.68, 0.11);
+    const topPanel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.85, 0.06), doorPanelMat);
+    topPanel.position.set(0.95, 0.68, 0.11);
     doorPivot.add(topPanel);
-    const botPanel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 0.06), doorPanelMat);
-    botPanel.position.set(1.0, -0.58, 0.11);
+    const botPanel = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.95, 0.06), doorPanelMat);
+    botPanel.position.set(0.95, -0.58, 0.11);
     doorPivot.add(botPanel);
 
-    const doorWindow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.07), winMat);
-    doorWindow.position.set(2.45, 0.35, 0.11);
+    const doorWindow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.25, 0.07), winMat);
+    doorWindow.position.set(2.38, 0.35, 0.11);
     doorPivot.add(doorWindow);
 
     const doorHandle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), brassMat);
-    doorHandle.position.set(3.15, -0.08, 0.18);
+    doorHandle.position.set(3.05, -0.08, 0.18);
     doorPivot.add(doorHandle);
     scene.add(doorPivot);
 
@@ -582,11 +713,13 @@
     let doorCurrentRot = 0;
     let torchOn = true;
     let pointerDragging = false, lastX = 0, lastY = 0;
+    let mobileCrouchToggle = false;
+    const touchMove = { x: 0, y: 0 };
 
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
-    // دست اول‌شخص با بازوی قوس‌دار (غیرمستطیلی) و انگشتان پرجزئیات‌تر
+    // دست اول‌شخص با بازوی قوس‌دار، ۱ شست دو‌بندی و ۳ انگشت واقعی (بدون انگشت اضافه)
     const viewModel = new THREE.Group();
     viewModel.position.set(0.36, -0.34, -0.58);
     camera.add(viewModel);
@@ -602,62 +735,56 @@
       emissiveIntensity: 3.0
     });
 
-    // بازو و ساعد گرد با کپسول + مچ‌تکمه آستین
-    const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.18, 10, 16), sleeveMat);
+    const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.18, 10, 16), sleeveMat);
     upperSleeve.rotation.set(Math.PI * 0.43, 0.12, -0.18);
     upperSleeve.position.set(0.11, -0.11, 0.36);
     viewModel.add(upperSleeve);
 
-    const forearmSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 10, 16), sleeveMat);
+    const forearmSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, 0.16, 10, 16), sleeveMat);
     forearmSleeve.rotation.set(Math.PI * 0.49, -0.05, 0.06);
     forearmSleeve.position.set(0.055, -0.045, 0.19);
     viewModel.add(forearmSleeve);
 
-    const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 10, 20), cuffMat);
+    const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 10, 20), cuffMat);
     cuffRing.rotation.y = Math.PI * 0.5;
     cuffRing.position.set(0.032, -0.02, 0.125);
     viewModel.add(cuffRing);
 
-    // کف دست گردتر با برجستگی شست
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 14), skinMat);
-    palm.scale.set(1.18, 0.68, 1.05);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.066, 16, 14), skinMat);
+    palm.scale.set(1.12, 0.65, 1.0);
     palm.position.set(0.012, -0.012, 0.055);
     viewModel.add(palm);
 
-    const thumbBall = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), skinShadowMat);
-    thumbBall.position.set(-0.028, 0.016, 0.035);
-    viewModel.add(thumbBall);
-
     // شست دو‌بندی روی دکمه چراغ‌قوه
     const thumbPivot = new THREE.Group();
-    thumbPivot.position.set(-0.038, 0.025, 0.022);
-    const thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.045, 6, 10), skinMat);
-    thumbBase.rotation.set(-0.45, 0.15, -0.65);
-    thumbBase.position.set(-0.012, 0.02, -0.015);
+    thumbPivot.position.set(-0.036, 0.026, 0.02);
+    const thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.042, 6, 10), skinMat);
+    thumbBase.rotation.set(-0.42, 0.12, -0.62);
+    thumbBase.position.set(-0.01, 0.018, -0.015);
     thumbPivot.add(thumbBase);
 
     const thumbTipPivot = new THREE.Group();
-    thumbTipPivot.position.set(-0.025, 0.042, -0.035);
-    const thumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.034, 6, 10), skinShadowMat);
-    thumbTip.rotation.set(0.75, 0, -0.2);
-    thumbTip.position.set(0.002, 0.006, -0.018);
+    thumbTipPivot.position.set(-0.022, 0.038, -0.033);
+    const thumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.03, 6, 10), skinShadowMat);
+    thumbTip.rotation.set(0.72, 0, -0.18);
+    thumbTip.position.set(0.002, 0.005, -0.016);
     thumbTipPivot.add(thumbTip);
     thumbPivot.add(thumbTipPivot);
     viewModel.add(thumbPivot);
 
-    // ۴ انگشت دو‌بندیِ خم‌شده دور بدنه چراغ‌قوه
-    for (let i = 0; i < 4; i++) {
-      const zOff = 0.012 - i * 0.036;
-      const lenScale = i === 3 ? 0.78 : i === 1 ? 1.06 : 1.0;
+    // دقیقاً ۳ انگشت خم‌شده دور بدنه چراغ‌قوه
+    for (let i = 0; i < 3; i++) {
+      const zOff = 0.006 - i * 0.046;
+      const lenScale = i === 2 ? 0.85 : 1.0;
       const fGroup = new THREE.Group();
-      fGroup.position.set(0.048, 0.008, zOff);
+      fGroup.position.set(0.046, 0.008, zOff);
 
-      const prox = new THREE.Mesh(new THREE.CapsuleGeometry(0.016 * lenScale, 0.034 * lenScale, 6, 10), skinMat);
+      const prox = new THREE.Mesh(new THREE.CapsuleGeometry(0.016 * lenScale, 0.032 * lenScale, 6, 10), skinMat);
       prox.rotation.z = Math.PI * 0.44;
       prox.position.set(0.022, 0.014, 0);
       fGroup.add(prox);
 
-      const dist = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * lenScale, 0.03 * lenScale, 6, 10), skinShadowMat);
+      const dist = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * lenScale, 0.028 * lenScale, 6, 10), skinShadowMat);
       dist.rotation.z = -Math.PI * 0.25;
       dist.position.set(0.036, -0.016, 0);
       fGroup.add(dist);
@@ -710,16 +837,47 @@
       thumbPressAnim = 1;
     }
 
+    function findNearestDrawer() {
+      let best = null;
+      let bestDist = 2.65;
+      for (const dr of drawers) {
+        if (Math.abs(dr.worldPos.y - (playerPos.y - 0.65)) > 1.85) continue;
+        const dist = Math.hypot(dr.worldPos.x - playerPos.x, dr.worldPos.z - playerPos.z);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = dr;
+        }
+      }
+      return best;
+    }
+
+    function triggerInteract() {
+      ensureAudioCtx();
+      const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3);
+      if (dDoor < 4.4 && playerPos.y < 3.6) {
+        doorWantedOpen = !doorWantedOpen;
+        playDoorCreak(doorWantedOpen);
+        return;
+      }
+      const dr = findNearestDrawer();
+      if (dr) {
+        dr.open = !dr.open;
+        playDrawerWoodSound(dr.open);
+      }
+    }
+
     const startOverlay = document.getElementById("startOverlay");
     const startBtn = document.getElementById("startBtn");
     startBtn.addEventListener("click", () => {
       ensureAudioCtx();
       startOverlay.style.display = "none";
-      renderer.domElement.requestPointerLock?.();
+      if (!isTouchDevice) renderer.domElement.requestPointerLock?.();
       bgAudio.play().catch(() => {});
     });
 
+    // کنترل دسکتاپ (بدون تغییر در رفتار ماوس و کیبورد)
     document.addEventListener("mousemove", (e) => {
+      if (isTouchDevice) return;
       if (document.pointerLockElement === renderer.domElement) {
         yaw -= e.movementX * 0.0022;
         pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.4, 1.4);
@@ -732,6 +890,7 @@
     });
 
     renderer.domElement.addEventListener("mousedown", (e) => {
+      if (isTouchDevice) return;
       ensureAudioCtx();
       pointerDragging = true;
       lastX = e.clientX;
@@ -748,42 +907,104 @@
         ensureAudioCtx();
         setTorchState(!torchOn);
       }
-      if (e.code === "KeyE") {
-        const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3);
-        if (dDoor < 4.5 && playerPos.y < 3.6) {
-          ensureAudioCtx();
-          doorWantedOpen = !doorWantedOpen;
-          playDoorCreak(doorWantedOpen);
-        }
-      }
+      if (e.code === "KeyE") triggerInteract();
     });
     window.addEventListener("keyup", (e) => (keys[e.code] = false));
+
+    // کنترل لمسی گوشی (جوی‌استیک + چرخش + دکمه‌ها)
+    const joyZone = document.getElementById("joyZone");
+    const joyKnob = document.getElementById("joyKnob");
+    const lookZone = document.getElementById("lookZone");
+    let joyTouchId = null;
+    let lookTouchId = null;
+    let lookLastX = 0, lookLastY = 0;
+
+    joyZone.addEventListener("touchstart", (e) => {
+      ensureAudioCtx();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+    }, { passive: true });
+    joyZone.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== joyTouchId) continue;
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.38;
+        let dx = t.clientX - cx;
+        let dy = t.clientY - cy;
+        const len = Math.hypot(dx, dy);
+        if (len > maxR) {
+          dx = (dx / len) * maxR;
+          dy = (dy / len) * maxR;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        touchMove.x = dx / maxR;
+        touchMove.y = -dy / maxR;
+      }
+    }, { passive: true });
+    const resetJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          joyTouchId = null;
+          touchMove.x = 0;
+          touchMove.y = 0;
+          joyKnob.style.transform = "translate(0px, 0px)";
+        }
+      }
+    };
+    joyZone.addEventListener("touchend", resetJoy);
+    joyZone.addEventListener("touchcancel", resetJoy);
+
+    lookZone.addEventListener("touchstart", (e) => {
+      ensureAudioCtx();
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lookLastX = t.clientX;
+      lookLastY = t.clientY;
+    }, { passive: true });
+    lookZone.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== lookTouchId) continue;
+        yaw -= (t.clientX - lookLastX) * 0.0055;
+        pitch = THREE.MathUtils.clamp(pitch - (t.clientY - lookLastY) * 0.0055, -1.4, 1.4);
+        lookLastX = t.clientX;
+        lookLastY = t.clientY;
+      }
+    }, { passive: true });
+    const resetLook = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    };
+    lookZone.addEventListener("touchend", resetLook);
+    lookZone.addEventListener("touchcancel", resetLook);
+
+    document.getElementById("mInteractBtn").addEventListener("touchstart", (e) => { e.preventDefault(); triggerInteract(); }, { passive: false });
+    document.getElementById("mJumpBtn").addEventListener("touchstart", (e) => { e.preventDefault(); ensureAudioCtx(); keys["Space"] = true; }, { passive: false });
+    document.getElementById("mJumpBtn").addEventListener("touchend", () => { keys["Space"] = false; });
+    document.getElementById("mTorchBtn").addEventListener("touchstart", (e) => { e.preventDefault(); ensureAudioCtx(); setTorchState(!torchOn); }, { passive: false });
+    document.getElementById("mCrouchBtn").addEventListener("touchstart", (e) => { e.preventDefault(); mobileCrouchToggle = !mobileCrouchToggle; }, { passive: false });
 
     const clock = new THREE.Clock();
     let walkPhase = 0;
     let stepAccum = 0;
 
-    function computeDoorBox(angleRad, pad = 0.24) {
-      const len = 3.5;
-      const cosA = Math.cos(angleRad);
-      const sinA = Math.sin(angleRad);
-      const endX = -1.75 + cosA * len;
-      const endZ = 3.3 - sinA * len;
-      const minX = Math.min(-1.75, endX) - pad;
-      const maxX = Math.max(-1.75, endX) + pad;
-      const minZ = Math.min(3.3, endZ) - pad;
-      const maxZ = Math.max(3.3, endZ) + pad;
+    function computeDoorBox(angleRad, pad = 0.22) {
+      const len = 3.38;
+      const endX = -1.72 + Math.cos(angleRad) * len;
+      const endZ = 3.3 - Math.sin(angleRad) * len;
       return new THREE.Box3(
-        new THREE.Vector3(minX, 0.4, minZ),
-        new THREE.Vector3(maxX, 3.25, maxZ)
+        new THREE.Vector3(Math.min(-1.72, endX) - pad, 0.4, Math.min(3.3, endZ) - pad),
+        new THREE.Vector3(Math.max(-1.72, endX) + pad, 3.22, Math.max(3.3, endZ) + pad)
       );
     }
 
     function isPlayerBlockingDoorClose(nextAngleRad) {
-      const nextBox = computeDoorBox(nextAngleRad, 0.35);
+      const nextBox = computeDoorBox(nextAngleRad, 0.32);
       const pBox = new THREE.Box3(
-        new THREE.Vector3(playerPos.x - 0.42, playerPos.y - 1.65, playerPos.z - 0.42),
-        new THREE.Vector3(playerPos.x + 0.42, playerPos.y + 0.2, playerPos.z + 0.42)
+        new THREE.Vector3(playerPos.x - 0.4, playerPos.y - 1.65, playerPos.z - 0.4),
+        new THREE.Vector3(playerPos.x + 0.4, playerPos.y + 0.2, playerPos.z + 0.4)
       );
       return pBox.intersectsBox(nextBox);
     }
@@ -795,10 +1016,9 @@
         new THREE.Vector3(0.68, eyeHeight * 0.85, 0.68)
       );
       const doorBox = computeDoorBox(doorCurrentRot, 0.14);
-      if (feetY < 3.25 && box.intersectsBox(doorBox)) return true;
+      if (feetY < 3.22 && box.intersectsBox(doorBox)) return true;
 
       for (const c of colliders) {
-        // برای پله‌ها فقط وقتی بدن در ارتفاع زیرِ سطح پله است جلوی رد شدن را بگیر
         if (c.isStair) {
           if (feetY + 0.48 < c.maxY && box.intersectsBox(c.box)) return true;
           continue;
@@ -823,7 +1043,7 @@
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      const crouching = keys["ControlLeft"] || keys["KeyC"];
+      const crouching = Boolean(keys["ControlLeft"] || keys["KeyC"] || mobileCrouchToggle);
       const eyeHeight = crouching ? 1.15 : 1.75;
       const running = Boolean(keys["ShiftLeft"]) && !crouching;
       const speed = (running ? 8.4 : 4.9) * (crouching ? 0.62 : 1);
@@ -835,6 +1055,10 @@
       if (keys["KeyS"]) move.sub(forward);
       if (keys["KeyD"]) move.add(right);
       if (keys["KeyA"]) move.sub(right);
+      if (Math.hypot(touchMove.x, touchMove.y) > 0.08) {
+        move.addScaledVector(forward, touchMove.y);
+        move.addScaledVector(right, touchMove.x);
+      }
 
       const isMoving = move.lengthSq() > 0;
       if (isMoving) move.normalize().multiplyScalar(speed * dt);
@@ -873,14 +1097,22 @@
         onGround = true;
       }
 
-      const targetDoorRot = doorWantedOpen ? -Math.PI * 0.56 : 0;
-      const maxStep = (doorWantedOpen ? 4.2 : 2.15) * dt;
+      // حرکت در محدودشده به داخل قاب (بدون رد شدن از دیوار/تیرآهن)
+      const targetDoorRot = doorWantedOpen ? -Math.PI * 0.45 : 0;
+      const maxStep = (doorWantedOpen ? 4.0 : 2.1) * dt;
       const diff = targetDoorRot - doorCurrentRot;
       const candidateRot = doorCurrentRot + THREE.MathUtils.clamp(diff, -maxStep, maxStep);
       if (doorWantedOpen || !isPlayerBlockingDoorClose(candidateRot)) {
         doorCurrentRot = candidateRot;
       }
       doorPivot.rotation.y = doorCurrentRot;
+
+      // انیمیشن کشوهای کمد
+      for (const dr of drawers) {
+        const targetP = dr.open ? 1 : 0;
+        dr.progress = THREE.MathUtils.lerp(dr.progress, targetP, Math.min(1, dt * 8));
+        dr.group.position.z = dr.progress * dr.pullDist;
+      }
 
       if (isMoving && onGround) {
         const cadence = running ? 12.5 : 8.2;
@@ -910,10 +1142,12 @@
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
 
-      const nearDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3) < 4.5 && playerPos.y < 3.6;
-      promptEl.style.display = nearDoor ? "block" : "none";
-      promptEl.textContent = doorWantedOpen ? "E - بستن در" : "E - باز کردن در";
-      crosshairEl.classList.toggle("active", nearDoor);
+      const nearDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3) < 4.4 && playerPos.y < 3.6;
+      const nearDrawer = !nearDoor ? findNearestDrawer() : null;
+      promptEl.style.display = nearDoor || nearDrawer ? "block" : "none";
+      if (nearDoor) promptEl.textContent = doorWantedOpen ? "E - بستن در" : "E - باز کردن در";
+      else if (nearDrawer) promptEl.textContent = nearDrawer.open ? "E - بستن کشو" : "E - باز کردن کشو";
+      crosshairEl.classList.toggle("active", Boolean(nearDoor || nearDrawer));
 
       window.RastMultiplayerHook.onLocalState?.({
         x: playerPos.x,

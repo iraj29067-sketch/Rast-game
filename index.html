@@ -131,6 +131,85 @@
       navigator.mediaSession.setActionHandler("pause", () => bgAudio.pause());
     }
 
+    // موتور صدای قدم و جیرجیر در (Web Audio API)
+    let audioCtx = null;
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playFootstep(surface = "grass", running = false) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.09);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      if (surface === "wood") {
+        filter.frequency.setValueAtTime(running ? 420 : 310, now);
+        filter.Q.setValueAtTime(1.8, now);
+      } else if (surface === "road") {
+        filter.frequency.setValueAtTime(running ? 1150 : 900, now);
+        filter.Q.setValueAtTime(1.1, now);
+      } else {
+        filter.frequency.setValueAtTime(running ? 680 : 520, now);
+        filter.Q.setValueAtTime(0.8, now);
+      }
+
+      const gain = audioCtx.createGain();
+      const vol = running ? 0.16 : 0.095;
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+    }
+
+    function playDoorCreak(opening = true) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const dur = 0.34;
+
+      const osc = audioCtx.createOscillator();
+      osc.type = "sawtooth";
+      const startFreq = opening ? 240 : 310;
+      const endFreq = opening ? 430 : 185;
+      osc.frequency.setValueAtTime(startFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.65);
+      osc.frequency.exponentialRampToValueAtTime(startFreq * 0.85, now + dur);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(980, now);
+      filter.Q.setValueAtTime(9.5, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.075, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
     function makeCanvasTexture(drawFn, repeatX = 1, repeatY = 1, isColor = true) {
       const canvas = document.createElement("canvas");
       canvas.width = 256;
@@ -214,7 +293,7 @@
     scene.add(sunLight);
 
     const colliders = [];
-    const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true) => {
+    const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true, isStair = false) => {
       const material = matOrColor?.isMaterial
         ? matOrColor
         : new THREE.MeshStandardMaterial({ color: matOrColor, roughness: 0.82, metalness: 0.05 });
@@ -230,11 +309,70 @@
             new THREE.Vector3(w, h, dBox)
           ),
           minY: y - h * 0.5,
-          maxY: y + h * 0.5
+          maxY: y + h * 0.5,
+          isStair
         });
       }
       return mesh;
     };
+
+    const brassHandleMat = new THREE.MeshStandardMaterial({ color: 0xf2c96b, metalness: 0.8, roughness: 0.25 });
+    function addNeighborCabinet(variant, x, floorY, z, rotY, colorHex) {
+      const g = new THREE.Group();
+      g.position.set(x, floorY, z);
+      g.rotation.y = rotY;
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.62, metalness: 0.06 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.78 });
+
+      const isTall = variant === "tall2";
+      const w = isTall ? 1.35 : 1.05;
+      const h = isTall ? 2.15 : 1.02;
+      const dBox = isTall ? 0.62 : 0.54;
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, dBox), bodyMat);
+      body.position.y = h * 0.5;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+
+      const drawerH = (h - 0.22) * 0.5;
+      for (let i = 0; i < 2; i++) {
+        const dy = 0.14 + i * (drawerH + 0.05) + drawerH * 0.5;
+        const front = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, drawerH - 0.04, 0.06), bodyMat);
+        front.position.set(0, dy, dBox * 0.5 + 0.02);
+        front.castShadow = true;
+        g.add(front);
+
+        const border = new THREE.Mesh(new THREE.BoxGeometry(w - 0.28, drawerH - 0.18, 0.03), trimMat);
+        border.position.set(0, dy, dBox * 0.5 + 0.045);
+        g.add(border);
+
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(isTall ? 0.28 : 0.22, 0.055, 0.06), brassHandleMat);
+        handle.position.set(0, dy, dBox * 0.5 + 0.08);
+        g.add(handle);
+      }
+
+      for (const px of [-w * 0.38, w * 0.38]) {
+        for (const pz of [-dBox * 0.32, dBox * 0.32]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.1), trimMat);
+          leg.position.set(px, 0.04, pz);
+          g.add(leg);
+        }
+      }
+
+      scene.add(g);
+
+      const worldBox = new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(x, floorY + h * 0.5, z),
+        new THREE.Vector3(
+          Math.abs(Math.cos(rotY)) * w + Math.abs(Math.sin(rotY)) * dBox,
+          h,
+          Math.abs(Math.sin(rotY)) * w + Math.abs(Math.cos(rotY)) * dBox
+        )
+      );
+      colliders.push({ box: worldBox, minY: floorY, maxY: floorY + h, isStair: false });
+    }
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(200, 200),
@@ -316,7 +454,8 @@
           new THREE.Vector3(0.95 * scale, 3.0, 0.95 * scale)
         ),
         minY: 0,
-        maxY: 3.0
+        maxY: 3.0,
+        isStair: false
       });
     };
     addTree(-11.5, -2.5, 1.2);
@@ -370,14 +509,25 @@
     roof.castShadow = true;
     scene.add(roof);
 
-    // راه‌پله پیوسته و دیوارکوب واقعیِ بدون معلق ماندن در هوا
+    // کمدهای دوکشو بلند و کمدهای کوچک دوکشو در طبقه اول و دوم
+    addNeighborCabinet("tall2", -5.9, 0.4, -5.8, Math.PI * 0.5, 0xe69a28);
+    addNeighborCabinet("tall2", -2.2, 0.4, -6.65, 0, 0x3b96a8);
+    addNeighborCabinet("small2", -5.9, 0.4, -2.5, Math.PI * 0.5, 0xd95f43);
+    addNeighborCabinet("small2", -0.5, 0.4, -6.65, 0, 0x7c5338);
+
+    addNeighborCabinet("tall2", -5.9, 4.03, -5.6, Math.PI * 0.5, 0x3b96a8);
+    addNeighborCabinet("tall2", -2.4, 4.03, -6.65, 0, 0xe69a28);
+    addNeighborCabinet("small2", -5.9, 4.03, 1.4, Math.PI * 0.5, 0xd95f43);
+    addNeighborCabinet("small2", 1.8, 4.03, 2.75, Math.PI, 0x4b78a6);
+
+    // راه‌پله پیوسته با برخورد واقعی (جلوگیری از رد شدن هنگام حرکت در همکف یا برگشت)
     const stairSteps = [];
     const stepCount = 14;
     for (let i = 0; i < stepCount; i++) {
       const t = i / (stepCount - 1);
       const stepY = 0.56 + t * 3.42;
       const stepZ = 1.8 - t * 6.9;
-      addBox(2.2, 0.22, 0.62, 5.05, stepY, stepZ, trimMat, false);
+      addBox(2.2, 0.22, 0.62, 5.05, stepY, stepZ, trimMat, true, true);
       stairSteps.push({
         xMin: 3.85,
         xMax: 6.35,
@@ -386,14 +536,13 @@
         topY: stepY + 0.11
       });
     }
-    // دیواره زیرین پله (از کف همکف 0.4 تا 3.9) + ستون‌های نرده تا کاملاً روی زمین بنشیند
     addBox(0.18, 3.5, 7.2, 3.75, 2.15, -1.65, 0x5c3c24, true);
     for (let rz = -5.0; rz <= 1.8; rz += 1.35) {
       addBox(0.12, 0.95, 0.12, 3.75, 4.35, rz, trimMat, false);
     }
     addBox(0.16, 0.1, 7.2, 3.75, 4.82, -1.65, 0x4b2f1d, false);
 
-    // در ورودی با قاب و برخورد پویا
+    // در ورودی با قاب و برخورد دقیق بر اساس زاویه واقعی در
     const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });
     addBox(0.24, 3.1, 0.42, -1.85, 1.95, 3.3, doorFrameMat, true);
     addBox(0.24, 3.1, 0.42, 1.85, 1.95, 3.3, doorFrameMat, true);
@@ -426,11 +575,6 @@
     doorPivot.add(doorHandle);
     scene.add(doorPivot);
 
-    const doorCollider = new THREE.Box3(
-      new THREE.Vector3(-1.75, 0.4, 3.05),
-      new THREE.Vector3(1.75, 3.3, 3.55)
-    );
-
     const playerPos = new THREE.Vector3(0, 1.75, 12.5);
     let yaw = 0, pitch = 0, velY = 0, onGround = true;
     const keys = {};
@@ -442,12 +586,15 @@
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
+    // دست اول‌شخص با بازوی قوس‌دار (غیرمستطیلی) و انگشتان پرجزئیات‌تر
     const viewModel = new THREE.Group();
     viewModel.position.set(0.36, -0.34, -0.58);
     camera.add(viewModel);
 
     const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.78 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.68 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xb45c17, roughness: 0.82 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+    const skinShadowMat = new THREE.MeshStandardMaterial({ color: 0xd8a37b, roughness: 0.72 });
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, metalness: 0.75, roughness: 0.32 });
     const lensMat = new THREE.MeshStandardMaterial({
       color: 0xfff3d1,
@@ -455,29 +602,67 @@
       emissiveIntensity: 3.0
     });
 
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.24, 6, 12), sleeveMat);
-    arm.rotation.x = Math.PI * 0.46;
-    arm.position.set(0.05, -0.05, 0.24);
-    viewModel.add(arm);
+    // بازو و ساعد گرد با کپسول + مچ‌تکمه آستین
+    const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.18, 10, 16), sleeveMat);
+    upperSleeve.rotation.set(Math.PI * 0.43, 0.12, -0.18);
+    upperSleeve.position.set(0.11, -0.11, 0.36);
+    viewModel.add(upperSleeve);
 
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.13), skinMat);
-    palm.position.set(0.01, -0.01, 0.06);
+    const forearmSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 10, 16), sleeveMat);
+    forearmSleeve.rotation.set(Math.PI * 0.49, -0.05, 0.06);
+    forearmSleeve.position.set(0.055, -0.045, 0.19);
+    viewModel.add(forearmSleeve);
+
+    const cuffRing = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.014, 10, 20), cuffMat);
+    cuffRing.rotation.y = Math.PI * 0.5;
+    cuffRing.position.set(0.032, -0.02, 0.125);
+    viewModel.add(cuffRing);
+
+    // کف دست گردتر با برجستگی شست
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 14), skinMat);
+    palm.scale.set(1.18, 0.68, 1.05);
+    palm.position.set(0.012, -0.012, 0.055);
     viewModel.add(palm);
 
+    const thumbBall = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 12), skinShadowMat);
+    thumbBall.position.set(-0.028, 0.016, 0.035);
+    viewModel.add(thumbBall);
+
+    // شست دو‌بندی روی دکمه چراغ‌قوه
     const thumbPivot = new THREE.Group();
-    thumbPivot.position.set(-0.04, 0.03, 0.02);
-    const thumbMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.055, 4, 8), skinMat);
-    thumbMesh.rotation.z = -Math.PI * 0.35;
-    thumbMesh.rotation.x = -Math.PI * 0.25;
-    thumbMesh.position.set(-0.01, 0.025, -0.01);
-    thumbPivot.add(thumbMesh);
+    thumbPivot.position.set(-0.038, 0.025, 0.022);
+    const thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.045, 6, 10), skinMat);
+    thumbBase.rotation.set(-0.45, 0.15, -0.65);
+    thumbBase.position.set(-0.012, 0.02, -0.015);
+    thumbPivot.add(thumbBase);
+
+    const thumbTipPivot = new THREE.Group();
+    thumbTipPivot.position.set(-0.025, 0.042, -0.035);
+    const thumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.034, 6, 10), skinShadowMat);
+    thumbTip.rotation.set(0.75, 0, -0.2);
+    thumbTip.position.set(0.002, 0.006, -0.018);
+    thumbTipPivot.add(thumbTip);
+    thumbPivot.add(thumbTipPivot);
     viewModel.add(thumbPivot);
 
-    for (let i = 0; i < 3; i++) {
-      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.065, 4, 8), skinMat);
-      finger.rotation.z = Math.PI * 0.5;
-      finger.position.set(0.055, 0.015, -0.01 - i * 0.042);
-      viewModel.add(finger);
+    // ۴ انگشت دو‌بندیِ خم‌شده دور بدنه چراغ‌قوه
+    for (let i = 0; i < 4; i++) {
+      const zOff = 0.012 - i * 0.036;
+      const lenScale = i === 3 ? 0.78 : i === 1 ? 1.06 : 1.0;
+      const fGroup = new THREE.Group();
+      fGroup.position.set(0.048, 0.008, zOff);
+
+      const prox = new THREE.Mesh(new THREE.CapsuleGeometry(0.016 * lenScale, 0.034 * lenScale, 6, 10), skinMat);
+      prox.rotation.z = Math.PI * 0.44;
+      prox.position.set(0.022, 0.014, 0);
+      fGroup.add(prox);
+
+      const dist = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * lenScale, 0.03 * lenScale, 6, 10), skinShadowMat);
+      dist.rotation.z = -Math.PI * 0.25;
+      dist.position.set(0.036, -0.016, 0);
+      fGroup.add(dist);
+
+      viewModel.add(fGroup);
     }
 
     const bodyTorch = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.031, 0.28, 16), metalMat);
@@ -528,6 +713,7 @@
     const startOverlay = document.getElementById("startOverlay");
     const startBtn = document.getElementById("startBtn");
     startBtn.addEventListener("click", () => {
+      ensureAudioCtx();
       startOverlay.style.display = "none";
       renderer.domElement.requestPointerLock?.();
       bgAudio.play().catch(() => {});
@@ -546,6 +732,7 @@
     });
 
     renderer.domElement.addEventListener("mousedown", (e) => {
+      ensureAudioCtx();
       pointerDragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -557,34 +744,65 @@
 
     window.addEventListener("keydown", (e) => {
       keys[e.code] = true;
-      if (e.code === "KeyF") setTorchState(!torchOn);
+      if (e.code === "KeyF") {
+        ensureAudioCtx();
+        setTorchState(!torchOn);
+      }
       if (e.code === "KeyE") {
         const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - 3.3);
-        if (dDoor < 4.5 && playerPos.y < 3.6) doorWantedOpen = !doorWantedOpen;
+        if (dDoor < 4.5 && playerPos.y < 3.6) {
+          ensureAudioCtx();
+          doorWantedOpen = !doorWantedOpen;
+          playDoorCreak(doorWantedOpen);
+        }
       }
     });
     window.addEventListener("keyup", (e) => (keys[e.code] = false));
 
     const clock = new THREE.Clock();
     let walkPhase = 0;
+    let stepAccum = 0;
 
-    function isPlayerBlockingDoor() {
-      const pBox = new THREE.Box3(
-        new THREE.Vector3(playerPos.x - 0.55, 0.2, playerPos.z - 0.55),
-        new THREE.Vector3(playerPos.x + 0.55, 3.2, playerPos.z + 0.55)
+    function computeDoorBox(angleRad, pad = 0.24) {
+      const len = 3.5;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+      const endX = -1.75 + cosA * len;
+      const endZ = 3.3 - sinA * len;
+      const minX = Math.min(-1.75, endX) - pad;
+      const maxX = Math.max(-1.75, endX) + pad;
+      const minZ = Math.min(3.3, endZ) - pad;
+      const maxZ = Math.max(3.3, endZ) + pad;
+      return new THREE.Box3(
+        new THREE.Vector3(minX, 0.4, minZ),
+        new THREE.Vector3(maxX, 3.25, maxZ)
       );
-      return pBox.intersectsBox(doorCollider);
+    }
+
+    function isPlayerBlockingDoorClose(nextAngleRad) {
+      const nextBox = computeDoorBox(nextAngleRad, 0.35);
+      const pBox = new THREE.Box3(
+        new THREE.Vector3(playerPos.x - 0.42, playerPos.y - 1.65, playerPos.z - 0.42),
+        new THREE.Vector3(playerPos.x + 0.42, playerPos.y + 0.2, playerPos.z + 0.42)
+      );
+      return pBox.intersectsBox(nextBox);
     }
 
     function hitsWorld(pos, eyeHeight) {
       const feetY = pos.y - eyeHeight;
       const box = new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(pos.x, feetY + eyeHeight * 0.52, pos.z),
-        new THREE.Vector3(0.7, eyeHeight * 0.85, 0.7)
+        new THREE.Vector3(0.68, eyeHeight * 0.85, 0.68)
       );
-      // اگر در کاملاً بسته نشده (کمتر از 0.35 رادیان باز است)، برخورد در را فعال نگه دار
-      if (doorCurrentRot > -0.35 && box.intersectsBox(doorCollider)) return true;
+      const doorBox = computeDoorBox(doorCurrentRot, 0.14);
+      if (feetY < 3.25 && box.intersectsBox(doorBox)) return true;
+
       for (const c of colliders) {
+        // برای پله‌ها فقط وقتی بدن در ارتفاع زیرِ سطح پله است جلوی رد شدن را بگیر
+        if (c.isStair) {
+          if (feetY + 0.48 < c.maxY && box.intersectsBox(c.box)) return true;
+          continue;
+        }
         if (c.maxY <= feetY + 0.45) continue;
         if (box.intersectsBox(c.box)) return true;
       }
@@ -607,7 +825,8 @@
 
       const crouching = keys["ControlLeft"] || keys["KeyC"];
       const eyeHeight = crouching ? 1.15 : 1.75;
-      const speed = (keys["ShiftLeft"] ? 8.4 : 4.9) * (crouching ? 0.62 : 1);
+      const running = Boolean(keys["ShiftLeft"]) && !crouching;
+      const speed = (running ? 8.4 : 4.9) * (crouching ? 0.62 : 1);
 
       const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -654,16 +873,28 @@
         onGround = true;
       }
 
-      // بستن در فقط وقتی بازیکن روی در نیست، با سرعت طبیعیِ الهام‌گرفته از Secret Neighbor
       const targetDoorRot = doorWantedOpen ? -Math.PI * 0.56 : 0;
-      if (doorWantedOpen || !isPlayerBlockingDoor()) {
-        const maxStep = (doorWantedOpen ? 4.6 : 2.3) * dt;
-        const diff = targetDoorRot - doorCurrentRot;
-        doorCurrentRot += THREE.MathUtils.clamp(diff, -maxStep, maxStep);
+      const maxStep = (doorWantedOpen ? 4.2 : 2.15) * dt;
+      const diff = targetDoorRot - doorCurrentRot;
+      const candidateRot = doorCurrentRot + THREE.MathUtils.clamp(diff, -maxStep, maxStep);
+      if (doorWantedOpen || !isPlayerBlockingDoorClose(candidateRot)) {
+        doorCurrentRot = candidateRot;
       }
       doorPivot.rotation.y = doorCurrentRot;
 
-      if (isMoving && onGround) walkPhase += dt * (keys["ShiftLeft"] ? 12.5 : 8.2);
+      if (isMoving && onGround) {
+        const cadence = running ? 12.5 : 8.2;
+        walkPhase += dt * cadence;
+        stepAccum += dt * cadence;
+        if (stepAccum >= Math.PI) {
+          stepAccum -= Math.PI;
+          const surface = inStairWell || insideHouse ? "wood" : (playerPos.z > 10.5 ? "road" : "grass");
+          playFootstep(surface, running);
+        }
+      } else {
+        stepAccum = Math.PI * 0.65;
+      }
+
       thumbPressAnim = Math.max(0, thumbPressAnim - dt * 4.5);
 
       const bobX = Math.cos(walkPhase * 0.5) * 0.016;
@@ -672,6 +903,7 @@
       viewModel.position.set(0.36 + bobX, -0.34 - bobY, -0.58);
       viewModel.rotation.x = THREE.MathUtils.lerp(viewModel.rotation.x, 0, Math.min(1, dt * 10));
       thumbPivot.rotation.x = thumbPressAnim * 0.55;
+      thumbTipPivot.rotation.x = thumbPressAnim * 0.35;
       switchBtn.position.y = 0.045 - thumbPressAnim * 0.01;
 
       camera.position.set(playerPos.x, playerPos.y + bobY * 0.4, playerPos.z);

@@ -103,6 +103,14 @@
       z-index: 30;
     }
   </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="hud">
@@ -122,7 +130,6 @@
   <div id="errBanner"></div>
 
   <script>
-    // اتصال مستقل دکمه شروع تا خطای ماژول باعث قفل شدن ورود نشود
     window.__gameStarted = false;
     window.__showErr = (msg) => {
       const el = document.getElementById("errBanner");
@@ -132,7 +139,7 @@
     };
     window.addEventListener("error", (e) => {
       if (e?.message) window.__showErr(e.message);
-    });
+    }, true);
     window.addEventListener("unhandledrejection", (e) => {
       window.__showErr(e?.reason?.message || String(e?.reason || "Promise error"));
     });
@@ -140,14 +147,13 @@
       window.__gameStarted = true;
       document.getElementById("startOverlay").style.display = "none";
       const canvas = document.querySelector("canvas");
-      canvas?.requestPointerLock?.();
+      try { canvas?.requestPointerLock?.(); } catch (_) {}
       window.__playBgAudio?.();
     });
   </script>
 
   <script type="module">
-    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
-    import { RoomEnvironment } from "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/environments/RoomEnvironment.js";
+    import * as THREE from "three";
 
     window.RastMultiplayerHook = {
       roomId: "neighbor-lobby-01",
@@ -273,11 +279,13 @@
     renderer.toneMappingExposure = 1.18;
     document.body.appendChild(renderer.domElement);
 
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.42;
-    } catch (_) {}
+    import("three/addons/environments/RoomEnvironment.js")
+      .then(({ RoomEnvironment }) => {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environmentIntensity = 0.42;
+      })
+      .catch(() => {});
 
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(180, 32, 20),
@@ -735,7 +743,7 @@
       lastX = e.clientX;
       lastY = e.clientY;
       if (document.pointerLockElement !== renderer.domElement && window.__gameStarted) {
-        renderer.domElement.requestPointerLock?.();
+        try { renderer.domElement.requestPointerLock?.(); } catch (_) {}
       }
     });
     window.addEventListener("mouseup", () => (pointerDragging = false));

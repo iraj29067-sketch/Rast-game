@@ -170,7 +170,7 @@
       lastY = e.clientY;
     });
 
-    // پخش ambience.mp3 از ریشه ریپازیتوری + MediaSession
+    // پخش ambience.mp3 از ریشه ریپازیتوری + تلاش برای پخش خودکار + MediaSession
     const bgAudio = new Audio("./ambience.mp3");
     bgAudio.loop = true;
     bgAudio.preload = "auto";
@@ -183,11 +183,18 @@
         artist: "Rast-game",
         album: "Ambience"
       });
-      navigator.mediaSession.setActionHandler("play", () => bgAudio.play().catch(() => {}));
-      navigator.mediaSession.setActionHandler("pause", () => bgAudio.pause());
+      navigator.mediaSession.setActionHandler("play", () => {
+        bgAudio.play().then(() => {
+          navigator.mediaSession.playbackState = "playing";
+        }).catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        bgAudio.pause();
+        navigator.mediaSession.playbackState = "paused";
+      });
     }
 
-    function startAudioOnce() {
+    function tryAutoPlay() {
       bgAudio.play().then(() => {
         setupMediaSession();
         if ("mediaSession" in navigator) {
@@ -196,8 +203,9 @@
       }).catch(() => {});
     }
 
-    document.addEventListener("pointerdown", startAudioOnce, { once: true });
-    document.addEventListener("keydown", startAudioOnce, { once: true });
+    window.addEventListener("load", tryAutoPlay);
+    document.addEventListener("pointerdown", tryAutoPlay, { once: true });
+    document.addEventListener("keydown", tryAutoPlay, { once: true });
 
     let lastTime = performance.now();
     function animate(now) {

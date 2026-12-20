@@ -3,231 +3,155 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rast Game</title>
+  <title>Secret Neighbor - Rast Game</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #090d12;
-      font-family: Tahoma, sans-serif;
-      color: #eef3f8;
+      background: #0b1017;
     }
-    #gameCanvas {
+    #sceneCanvas {
       display: block;
       width: 100%;
       height: 100%;
       cursor: crosshair;
     }
-    #hud {
-      position: fixed;
-      right: 16px;
-      bottom: 16px;
-      width: 245px;
-      background: rgba(12, 17, 24, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 10px;
-      padding: 12px;
-      backdrop-filter: blur(6px);
-      z-index: 10;
-      user-select: none;
-    }
-    .stat-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-      font-size: 13px;
-    }
-    .bar-wrap {
-      flex: 1;
-      height: 10px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 6px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      width: 100%;
-      transition: width 0.2s ease;
-    }
-    #hpBar { background: #38c172; }
-    #staminaBar { background: #38bdf8; }
-    .meta-row {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-top: 6px;
-    }
-    #audioBtn {
-      margin-top: 10px;
-      width: 100%;
-      padding: 7px 10px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 7px;
-      background: #1e293b;
-      color: #f8fafc;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    #audioBtn:hover { background: #334155; }
-    #hint {
-      position: fixed;
-      top: 14px;
-      right: 14px;
-      background: rgba(12, 17, 24, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 12px;
-      color: #cbd5e1;
-      z-index: 10;
-    }
   </style>
 </head>
 <body>
-  <canvas id="gameCanvas"></canvas>
-
-  <div id="hint">WASD / جهت‌نما: حرکت | کشیدن موس: چرخش | کلیک: شروع صدا</div>
-
-  <div id="hud">
-    <div class="stat-row">
-      <span>جان</span>
-      <div class="bar-wrap"><div id="hpBar" class="bar-fill"></div></div>
-      <span id="hpText">100</span>
-    </div>
-    <div class="stat-row">
-      <span>انرژی</span>
-      <div class="bar-wrap"><div id="staminaBar" class="bar-fill"></div></div>
-      <span id="staminaText">100/100</span>
-    </div>
-    <div class="meta-row">
-      <span>سکه: <strong id="coinsText">0</strong></span>
-      <span id="audioStatus">صدا: آماده</span>
-    </div>
-    <button id="audioBtn" type="button">پخش / توقف صدا</button>
-  </div>
+  <canvas id="sceneCanvas"></canvas>
 
   <script type="module">
     import * as THREE from "https://unpkg.com/three@0.169.0/build/three.module.js";
 
-    const canvas = document.getElementById("gameCanvas");
+    const canvas = document.getElementById("sceneCanvas");
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
 
     const scene = new THREE.Scene();
-    const fogColor = new THREE.Color(0x111821);
-    scene.background = fogColor;
-    scene.fog = new THREE.FogExp2(0x111821, 0.048);
+    scene.background = new THREE.Color(0x0f1620);
+    scene.fog = new THREE.FogExp2(0x0f1620, 0.042);
 
     const camera = new THREE.PerspectiveCamera(
       65,
       window.innerWidth / window.innerHeight,
       0.1,
-      140
+      160
     );
-    camera.position.set(0, 3.2, 16);
+    camera.position.set(0, 3.0, 18);
 
-    // نورپردازی سرد و ترسناک
-    const ambient = new THREE.AmbientLight(0x4b5d73, 0.85);
-    scene.add(ambient);
+    // نور مهتاب و محیط
+    scene.add(new THREE.AmbientLight(0x52657a, 0.9));
 
-    const moonLight = new THREE.DirectionalLight(0x9bb7d4, 1.15);
-    moonLight.position.set(14, 22, 10);
-    moonLight.castShadow = true;
-    scene.add(moonLight);
+    const moon = new THREE.DirectionalLight(0xa8c5e5, 1.25);
+    moon.position.set(16, 24, 12);
+    moon.castShadow = true;
+    scene.add(moon);
 
     // زمین
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140),
-      new THREE.MeshStandardMaterial({ color: 0x1b2229, roughness: 0.95 })
+      new THREE.PlaneGeometry(160, 160),
+      new THREE.MeshStandardMaterial({ color: 0x1c232b, roughness: 0.95 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // خانه / کلبه ترسناک
-    const house = new THREE.Group();
-    const walls = new THREE.Mesh(
-      new THREE.BoxGeometry(7, 4.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0x3b2d26, roughness: 0.9 })
+    // خانه همسایه
+    const neighborHouse = new THREE.Group();
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(9, 4.6, 7.5),
+      new THREE.MeshStandardMaterial({ color: 0x46342a, roughness: 0.9 })
     );
-    walls.position.y = 2.1;
-    walls.castShadow = true;
-    walls.receiveShadow = true;
-    house.add(walls);
+    body.position.y = 2.3;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    neighborHouse.add(body);
+
+    const upperFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(6.2, 2.8, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x3b2c24, roughness: 0.92 })
+    );
+    upperFloor.position.set(0, 5.8, -0.4);
+    upperFloor.castShadow = true;
+    neighborHouse.add(upperFloor);
 
     const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(5.6, 2.8, 4),
-      new THREE.MeshStandardMaterial({ color: 0x1f1918, roughness: 0.95 })
+      new THREE.ConeGeometry(6.5, 3.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0x221b1a, roughness: 0.95 })
     );
-    roof.position.y = 5.6;
+    roof.position.set(0, 8.6, -0.4);
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
-    house.add(roof);
+    neighborHouse.add(roof);
 
     const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 2.2, 0.2),
-      new THREE.MeshStandardMaterial({ color: 0x1a120e })
+      new THREE.BoxGeometry(1.4, 2.5, 0.25),
+      new THREE.MeshStandardMaterial({ color: 0x1f140e })
     );
-    door.position.set(0, 1.1, 3.05);
-    house.add(door);
+    door.position.set(0, 1.25, 3.82);
+    neighborHouse.add(door);
 
-    const windowLightMat = new THREE.MeshStandardMaterial({
-      color: 0xffb347,
-      emissive: 0xff8c1a,
-      emissiveIntensity: 1.5
+    const warmWindow = new THREE.MeshStandardMaterial({
+      color: 0xffc062,
+      emissive: 0xff9224,
+      emissiveIntensity: 1.6
     });
-    const winL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.2), windowLightMat);
-    winL.position.set(-1.9, 2.2, 3.05);
-    house.add(winL);
 
-    const winR = winL.clone();
-    winR.position.x = 1.9;
-    house.add(winR);
+    const winPositions = [
+      [-2.5, 2.5, 3.82],
+      [2.5, 2.5, 3.82],
+      [-1.5, 5.9, 2.25],
+      [1.5, 5.9, 2.25]
+    ];
+    for (const [x, y, z] of winPositions) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 0.22), warmWindow);
+      win.position.set(x, y, z);
+      neighborHouse.add(win);
+    }
 
-    const porchLamp = new THREE.PointLight(0xff9b3d, 6, 14);
-    porchLamp.position.set(0, 3.1, 4.2);
-    house.add(porchLamp);
+    const porchLight = new THREE.PointLight(0xffa447, 7, 16);
+    porchLight.position.set(0, 3.3, 5.0);
+    neighborHouse.add(porchLight);
 
-    house.position.set(0, 0, -4);
-    scene.add(house);
+    neighborHouse.position.set(0, 0, -4);
+    scene.add(neighborHouse);
 
-    // درخت‌های خشک اطراف در مه
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 1 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x182422, roughness: 1 });
-    for (let i = 0; i < 28; i++) {
-      const angle = (i / 28) * Math.PI * 2;
-      const radius = 12 + (i % 4) * 5;
+    // درخت‌های اطراف در مه
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 1 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x192522, roughness: 1 });
+    for (let i = 0; i < 32; i++) {
+      const angle = (i / 32) * Math.PI * 2;
+      const radius = 14 + (i % 4) * 5.5;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-      if (Math.hypot(x, z + 4) < 7) continue;
+      if (Math.hypot(x, z + 4) < 8.5) continue;
 
       const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 5.5, 6), trunkMat);
-      trunk.position.y = 2.75;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.4, 5.8, 6), trunkMat);
+      trunk.position.y = 2.9;
       tree.add(trunk);
 
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.2, 6), crownMat);
-      crown.position.y = 6.2;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(2.0, 4.5, 6), leafMat);
+      crown.position.y = 6.4;
       tree.add(crown);
 
       tree.position.set(x, 0, z);
       scene.add(tree);
     }
 
-    // کنترل حرکت و دوربین
+    // حرکت و چرخش دوربین
     const keys = {};
     window.addEventListener("keydown", (e) => { keys[e.code] = true; });
     window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
     let yaw = 0;
-    let pitch = -0.08;
+    let pitch = -0.07;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
@@ -246,75 +170,36 @@
       lastY = e.clientY;
     });
 
-    // صدا + MediaSession (اصلاح‌شده برای GitHub Pages)
+    // پخش ambience.mp3 از ریشه ریپازیتوری + MediaSession
     const bgAudio = new Audio("./ambience.mp3");
     bgAudio.loop = true;
     bgAudio.preload = "auto";
-    bgAudio.volume = 0.7;
+    bgAudio.volume = 0.75;
 
-    const audioBtn = document.getElementById("audioBtn");
-    const audioStatus = document.getElementById("audioStatus");
-
-    function updateMediaSession() {
+    function setupMediaSession() {
       if (!("mediaSession" in navigator)) return;
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: "Rast Game",
-        artist: "Rast-game Ambience",
-        album: "Foggy Cabin"
+        title: "Secret Neighbor",
+        artist: "Rast-game",
+        album: "Ambience"
       });
-      navigator.mediaSession.setActionHandler("play", async () => {
-        await bgAudio.play();
-        syncAudioUI();
-      });
-      navigator.mediaSession.setActionHandler("pause", () => {
-        bgAudio.pause();
-        syncAudioUI();
-      });
+      navigator.mediaSession.setActionHandler("play", () => bgAudio.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler("pause", () => bgAudio.pause());
     }
 
-    function syncAudioUI() {
-      const playing = !bgAudio.paused;
-      audioStatus.textContent = playing ? "صدا: در حال پخش" : "صدا: متوقف";
-      if ("mediaSession" in navigator) {
-        navigator.mediaSession.playbackState = playing ? "playing" : "paused";
-      }
-    }
-
-    async function toggleAudio(forcePlay = false) {
-      try {
-        if (forcePlay || bgAudio.paused) {
-          await bgAudio.play();
-          updateMediaSession();
-        } else {
-          bgAudio.pause();
+    function startAudioOnce() {
+      bgAudio.play().then(() => {
+        setupMediaSession();
+        if ("mediaSession" in navigator) {
+          navigator.mediaSession.playbackState = "playing";
         }
-      } catch {
-        audioStatus.textContent = "صدا: خطای فایل";
-      }
-      syncAudioUI();
+      }).catch(() => {});
     }
 
-    audioBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleAudio();
-    });
+    document.addEventListener("pointerdown", startAudioOnce, { once: true });
+    document.addEventListener("keydown", startAudioOnce, { once: true });
 
-    document.addEventListener("pointerdown", () => {
-      if (bgAudio.paused && audioStatus.textContent === "صدا: آماده") {
-        toggleAudio(true);
-      }
-    }, { once: true });
-
-    bgAudio.addEventListener("error", () => {
-      audioStatus.textContent = "صدا: 404 یافت نشد";
-    });
-
-    // حلقه بازی
-    let hp = 100;
-    let stamina = 100;
-    let coins = 0;
     let lastTime = performance.now();
-
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -331,25 +216,15 @@
 
       if (move.lengthSq() > 0) {
         move.normalize();
-        const speed = keys["ShiftLeft"] && stamina > 5 ? 8.5 : 4.8;
+        const speed = keys["ShiftLeft"] ? 9.0 : 5.2;
         camera.position.addScaledVector(move, speed * dt);
-        stamina = Math.max(0, stamina - (speed > 6 ? 18 : 4) * dt);
-      } else {
-        stamina = Math.min(100, stamina + 12 * dt);
       }
 
-      // سوسو زدن چراغ کلبه
-      porchLamp.intensity = 5.2 + Math.sin(now * 0.012) * 1.1 + (Math.random() - 0.5) * 0.6;
+      porchLight.intensity = 6.2 + Math.sin(now * 0.011) * 1.1 + (Math.random() - 0.5) * 0.5;
 
       camera.rotation.order = "YXZ";
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
-
-      document.getElementById("hpBar").style.width = `${hp}%`;
-      document.getElementById("hpText").textContent = Math.round(hp);
-      document.getElementById("staminaBar").style.width = `${stamina}%`;
-      document.getElementById("staminaText").textContent = `${Math.round(stamina)}/100`;
-      document.getElementById("coinsText").textContent = coins;
 
       renderer.render(scene, camera);
     }

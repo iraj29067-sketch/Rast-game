@@ -433,177 +433,160 @@ scene.add(chandelierGroup);
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله‌های سه‌بعدیِ واقعی با پله‌های مجزا، تیرهای شیب‌دار (Stringers)، ستون‌های زیرین و نرده دوطرفه
+// بازسازی کامل راه‌پله‌ها: ۱۸ پله مجزا، ستون‌های عمودیِ تکیه‌گاه، پاگرد متصل به بالکن و نرده پله‌ای دوطرفه
 const stairZones = [];
 const stairStepHeights = [];
 
-function createHandrailSide(group, xPos, zStart, zEnd, yStart, yEnd, postCount, isInnerSide) {
-  const run = zStart - zEnd;
-  const rise = yEnd - yStart;
-  const slopeAngle = Math.atan2(rise, run);
-  const railLen = Math.hypot(run, rise) + 0.24;
+function createSteppedRailSide(group, xPos, zStart, zEnd, yStart, yEnd, steps, stepD, stepH, isInner) {
+  const postMat = isInner ? woodDarkMat : stairTrimMat;
+  const railH = 0.96;
 
-  // ستون‌های اصلی شروع و پایان (Newels) با تاج گرد کارتونی
-  for (const [pz, py] of [[zStart - 0.08, yStart], [zEnd + 0.08, yEnd]]) {
-    const newelH = 1.14;
-    const newel = new THREE.Mesh(new THREE.BoxGeometry(0.18, newelH, 0.18), stairTrimMat);
-    newel.position.set(xPos, py + newelH * 0.5, pz);
-    newel.castShadow = true;
-    newel.receiveShadow = true;
-    group.add(newel);
+  // پایه شروع و پایه اتصال به پاگرد
+  for (const [pz, py] of [
+    [zStart - stepD * 0.35, yStart],
+    [zEnd + 0.12, yEnd]
+  ]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, railH + 0.2, 0.18), stairTrimMat);
+    post.position.set(xPos, py + (railH + 0.2) * 0.5, pz);
+    post.castShadow = true;
+    post.receiveShadow = true;
+    group.add(post);
 
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), woodStepMat);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), woodStepMat);
     cap.scale.set(1, 0.72, 1);
-    cap.position.set(xPos, py + newelH + 0.04, pz);
+    cap.position.set(xPos, py + railH + 0.24, pz);
     cap.castShadow = true;
     group.add(cap);
   }
 
-  // تیرهای نرده عمودی (Balusters) با فاصله یکسان
-  const balusterCount = postCount * 2;
-  for (let i = 1; i < balusterCount; i++) {
-    const t = i / balusterCount;
-    const pz = THREE.MathUtils.lerp(zStart - 0.08, zEnd + 0.08, t);
-    const py = THREE.MathUtils.lerp(yStart, yEnd, t);
-    const balH = 0.94;
-    const bal = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.042, balH, 8),
-      isInnerSide ? woodDarkMat : stairTrimMat
+  // پایه‌های عمودی و دستگیره‌های پله‌ای هماهنگ با هر پله
+  for (let i = 0; i < steps; i++) {
+    const topY = yStart + (i + 1) * stepH;
+    const zCenter = zStart - (i + 0.5) * stepD;
+
+    if (i % 2 === 0) {
+      const bal = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, railH, 8), postMat);
+      bal.position.set(xPos, topY + railH * 0.5, zCenter);
+      bal.castShadow = true;
+      bal.receiveShadow = true;
+      group.add(bal);
+    }
+
+    const railSeg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.15, 0.085, stepD + 0.08),
+      woodStepMat
     );
-    bal.position.set(xPos, py + balH * 0.5, pz);
-    bal.castShadow = true;
-    bal.receiveShadow = true;
-    group.add(bal);
+    railSeg.position.set(xPos, topY + railH, zCenter);
+    railSeg.castShadow = true;
+    railSeg.receiveShadow = true;
+    group.add(railSeg);
+
+    const midSeg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.055, stepD + 0.04),
+      stairTrimMat
+    );
+    midSeg.position.set(xPos, topY + railH * 0.52, zCenter);
+    group.add(midSeg);
   }
-
-  // نرده میانی باریک برای انسجام سازه‌ای
-  const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, railLen - 0.14), stairTrimMat);
-  midRail.position.set(xPos, (yStart + yEnd) * 0.5 + 0.46, (zStart + zEnd) * 0.5);
-  midRail.rotation.x = slopeAngle;
-  midRail.castShadow = true;
-  group.add(midRail);
-
-  // دستگیره بالایی شیب‌دار
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.085, railLen), woodStepMat);
-  topRail.position.set(xPos, (yStart + yEnd) * 0.5 + 0.98, (zStart + zEnd) * 0.5);
-  topRail.rotation.x = slopeAngle;
-  topRail.castShadow = true;
-  topRail.receiveShadow = true;
-  group.add(topRail);
 }
 
-function buildStraightStair(centerX, isLeft) {
+function buildRebuiltStair(centerX, isLeft) {
   const zStart = 3.1;
   const zEnd = RAIL_Z;
   const yStart = 0.4;
   const yEnd = BALCONY_TOP;
-  const width = 3.35;
-  const steps = 15;
+  const width = 3.4;
+  const steps = 18;
   const run = zStart - zEnd;
   const rise = yEnd - yStart;
   const stepD = run / steps;
   const stepH = rise / steps;
-  const slopeAngle = Math.atan2(rise, run);
-  const stringerLen = Math.hypot(run, rise) + 0.32;
 
   const group = new THREE.Group();
 
-  // ۱. تیرهای شیب‌دار کناری و میانی (Open Stringers) — بدون مکعب یا مثلث توپر
-  const stringerOffsets = [-width * 0.5 + 0.1, 0, width * 0.5 - 0.1];
-  for (const sx of stringerOffsets) {
-    const stringer = new THREE.Mesh(
-      new THREE.BoxGeometry(sx === 0 ? 0.12 : 0.16, 0.26, stringerLen),
-      stairTrimMat
-    );
-    stringer.position.set(
-      centerX + sx,
-      (yStart + yEnd) * 0.5 - 0.18,
-      (zStart + zEnd) * 0.5
-    );
-    stringer.rotation.x = slopeAngle;
-    stringer.castShadow = true;
-    stringer.receiveShadow = true;
-    group.add(stringer);
-  }
+  // ۱. پاگرد بالایی هم‌سطح بالکن (اتصال واقعی بدون معلق ماندن)
+  const landingDepth = 0.72;
+  const landing = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.12, 0.14, landingDepth),
+    woodStepMat
+  );
+  landing.position.set(centerX, yEnd - 0.07, zEnd - landingDepth * 0.5 + 0.12);
+  landing.castShadow = true;
+  landing.receiveShadow = true;
+  group.add(landing);
 
-  // ۲. ستون‌های عمودیِ تکیه‌گاه در زیر راه‌پله (ساختار باز و واقعی)
-  const supportTs = [0.28, 0.56, 0.82];
-  for (const t of supportTs) {
-    const pz = THREE.MathUtils.lerp(zStart, zEnd, t);
-    const deckY = THREE.MathUtils.lerp(yStart, yEnd, t) - 0.22;
-    const postH = Math.max(0.45, deckY - yStart);
-
-    for (const sx of [-width * 0.5 + 0.12, width * 0.5 - 0.12]) {
-      const support = new THREE.Mesh(new THREE.BoxGeometry(0.16, postH, 0.16), stairTrimMat);
-      support.position.set(centerX + sx, yStart + postH * 0.5, pz);
-      support.castShadow = true;
-      support.receiveShadow = true;
-      group.add(support);
-    }
-
-    const crossBrace = new THREE.Mesh(new THREE.BoxGeometry(width - 0.2, 0.11, 0.11), woodDarkMat);
-    crossBrace.position.set(centerX, yStart + postH * 0.65, pz);
-    crossBrace.castShadow = true;
-    group.add(crossBrace);
-  }
-
-  // ۳. پله‌های کاملاً مجزا: سطح افقی (Tread) + دماغه (Nosing) + پیشانی عمودی (Riser)
+  // ۲. پله‌های مجزا (صفحه افقی + دماغه + پیشانی عمودی) + ستون‌های تکیه‌گاه زیر هر چند پله
   for (let i = 0; i < steps; i++) {
     const stepTopY = yStart + (i + 1) * stepH;
     const zFront = zStart - i * stepD;
     const zBack = zFront - stepD;
     const zCenter = (zFront + zBack) * 0.5;
 
-    // پیشانی عمودی هر پله
+    // پیشانی عمودی مجزا
     const riser = new THREE.Mesh(
-      new THREE.BoxGeometry(width - 0.18, stepH + 0.02, 0.055),
+      new THREE.BoxGeometry(width - 0.24, stepH - 0.04, 0.06),
       woodDarkMat
     );
-    riser.position.set(centerX, stepTopY - stepH * 0.5, zBack + 0.028);
+    riser.position.set(centerX, stepTopY - stepH * 0.5, zBack + 0.03);
     riser.castShadow = true;
     riser.receiveShadow = true;
     group.add(riser);
 
-    // سطح افقی مجزا
+    // سطح افقی کاملاً مجزا
     const tread = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.04, 0.075, stepD + 0.06),
+      new THREE.BoxGeometry(width + 0.04, 0.075, stepD - 0.03),
       woodStepMat
     );
-    tread.position.set(centerX, stepTopY - 0.035, zCenter);
+    tread.position.set(centerX, stepTopY - 0.0375, zCenter);
     tread.castShadow = true;
     tread.receiveShadow = true;
     group.add(tread);
 
-    // دماغه گردِ لبه پله
+    // دماغه لبه پله
     const nosing = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.08, 0.055, 0.075),
+      new THREE.BoxGeometry(width + 0.1, 0.055, 0.08),
       stairTrimMat
     );
-    nosing.position.set(centerX, stepTopY - 0.025, zFront - 0.01);
+    nosing.position.set(centerX, stepTopY - 0.028, zFront - 0.01);
     nosing.castShadow = true;
     group.add(nosing);
+
+    // ستون‌های عمودیِ تکیه‌گاه زیر راه‌پله (جایگزین بلوک/مثلث توپر)
+    if (i > 0 && i % 3 === 0) {
+      const supportH = Math.max(0.18, stepTopY - 0.075 - yStart);
+      for (const sx of [-width * 0.5 + 0.18, width * 0.5 - 0.18]) {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15, supportH, 0.15),
+          stairTrimMat
+        );
+        post.position.set(centerX + sx, yStart + supportH * 0.5, zBack + 0.08);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        group.add(post);
+      }
+
+      const ledger = new THREE.Mesh(
+        new THREE.BoxGeometry(width - 0.24, 0.1, 0.1),
+        woodDarkMat
+      );
+      ledger.position.set(centerX, stepTopY - 0.12, zBack + 0.08);
+      group.add(ledger);
+    }
 
     stairStepHeights.push({
       xMin: centerX - width * 0.5 - 0.08,
       xMax: centerX + width * 0.5 + 0.08,
-      zMin: zBack - 0.04,
-      zMax: zFront + 0.08,
+      zMin: zBack - 0.03,
+      zMax: zFront + 0.06,
       topY: stepTopY
     });
   }
 
-  // ۴. پاگرد کوچکِ هم‌تراز با لبه بالکن برای اتصال طبیعی
-  const landing = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.1, 0.42), woodStepMat);
-  landing.position.set(centerX, yEnd - 0.05, zEnd - 0.14);
-  landing.castShadow = true;
-  landing.receiveShadow = true;
-  group.add(landing);
-
-  // ۵. نرده‌های چوبی دوطرفه با پایه‌های عمودی
-  const innerRailX = isLeft ? centerX + width * 0.5 - 0.08 : centerX - width * 0.5 + 0.08;
-  const outerRailX = isLeft ? centerX - width * 0.5 + 0.08 : centerX + width * 0.5 - 0.08;
-  createHandrailSide(group, innerRailX, zStart, zEnd, yStart, yEnd, 7, true);
-  createHandrailSide(group, outerRailX, zStart, zEnd, yStart, yEnd, 7, false);
+  // ۳. نرده‌های چوبی دوطرفه با پایه‌های عمودی
+  const innerRailX = isLeft ? centerX + width * 0.5 - 0.09 : centerX - width * 0.5 + 0.09;
+  const outerRailX = isLeft ? centerX - width * 0.5 + 0.09 : centerX + width * 0.5 - 0.09;
+  createSteppedRailSide(group, innerRailX, zStart, zEnd, yStart, yEnd, steps, stepD, stepH, true);
+  createSteppedRailSide(group, outerRailX, zStart, zEnd, yStart, yEnd, steps, stepD, stepH, false);
 
   scene.add(group);
 
@@ -616,8 +599,8 @@ function buildStraightStair(centerX, isLeft) {
     yEnd
   });
 }
-buildStraightStair(-9.8, true);
-buildStraightStair(9.8, false);
+buildRebuiltStair(-9.8, true);
+buildRebuiltStair(9.8, false);
 
 // در ورودی اصلی
 const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });

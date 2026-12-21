@@ -274,7 +274,7 @@ const wallMat = new THREE.MeshStandardMaterial({ map: wallpaperTex, roughness: 0
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xebe4d8, roughness: 0.74 });
 const woodDarkMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0x6b3e22, roughness: 0.78, metalness: 0.04 });
 const woodStepMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0x8f5834, roughness: 0.74, metalness: 0.04 });
-const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x452615, roughness: 0.8, metalness: 0.05 });
+const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x3f2212, roughness: 0.84, metalness: 0.04 });
 const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.78 });
 
 const H_W = 24.0;
@@ -293,10 +293,8 @@ rug.position.set(0.5, 0.42, -1.2);
 rug.receiveShadow = true;
 scene.add(rug);
 
-// بالکن پشتی و بخش‌های کناری بدون تداخل مستقیم با راه‌پله
+// بالکن پشتی (بدون باکسِ اضافه زیر راه‌پله که مثل تیر زرد دیده شود)
 addBox(H_W, 0.36, 3.8, 0, BALCONY_Y, BACK_Z + 1.9, floorMat, true);
-addBox(3.6, 0.36, 4.4, -10.0, BALCONY_Y, BACK_Z + 5.6, floorMat, true);
-addBox(3.6, 0.36, 4.4, 10.0, BALCONY_Y, BACK_Z + 5.6, floorMat, true);
 
 const RAIL_Z = BACK_Z + 3.8;
 addBox(15.6, 0.14, 0.18, 0, BALCONY_TOP + 0.95, RAIL_Z, woodDarkMat, true);
@@ -434,14 +432,13 @@ scene.add(chandelierGroup);
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله تمیز بدون نوار/تیر موربِ مزاحم: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد متصل به بالکن
+// راه‌پله تمیز بدون تیر روشنِ زیرین: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد متصل به بالکن
 const stairZones = [];
 const stairStepHeights = [];
 
 function createCleanRailSide(group, xPos, zStart, zEnd, yStart, yEnd, isInner) {
   const railH = 0.96;
 
-  // ستون‌های اصلی شروع و پایان
   for (const [pz, py] of [
     [zStart - 0.12, yStart],
     [zEnd + 0.12, yEnd]
@@ -459,7 +456,6 @@ function createCleanRailSide(group, xPos, zStart, zEnd, yStart, yEnd, isInner) {
     group.add(cap);
   }
 
-  // تیرهای عمودی با فاصله یکسان (بدون نوار مورب زرد که روی پله خط بیندازد)
   const postCount = 6;
   for (let i = 1; i <= postCount; i++) {
     const t = i / (postCount + 1);
@@ -490,18 +486,17 @@ function buildCleanStair(centerX, isLeft) {
 
   const group = new THREE.Group();
 
-  // پاگرد متصل به لبه بالکن
-  const landingDepth = 0.72;
+  // پاگرد متصل به لبه بالکن (تیره و هم‌تراز، بدون درخششِ زرد)
+  const landingDepth = 0.68;
   const landing = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 0.12, 0.14, landingDepth),
-    woodStepMat
+    new THREE.BoxGeometry(width + 0.1, 0.12, landingDepth),
+    stairTrimMat
   );
-  landing.position.set(centerX, yEnd - 0.07, zEnd - landingDepth * 0.5 + 0.12);
+  landing.position.set(centerX, yEnd - 0.06, zEnd - landingDepth * 0.5 + 0.12);
   landing.castShadow = true;
   landing.receiveShadow = true;
   group.add(landing);
 
-  // پله‌های مجزا + ستون‌های تکیه‌گاه زیرین
   for (let i = 0; i < steps; i++) {
     const stepTopY = yStart + (i + 1) * stepH;
     const zFront = zStart - i * stepD;

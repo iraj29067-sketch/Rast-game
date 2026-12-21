@@ -413,79 +413,74 @@ hallLampLight.position.set(0, -1.1, 0);
 chandelierGroup.add(hallLampLight);
 scene.add(chandelierGroup);
 
-addNeighborCabinet("tall2", -10.6, BALCONY_TOP, BACK_Z + 1.2, 0, 0x3b96a8);
-addNeighborCabinet("small2", 10.6, BALCONY_TOP, BACK_Z + 1.2, 0, 0xe69a28);
+// کمدهای دوکشو در بالکن با فاصله تمیز از راه‌پله
+addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
+addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله‌های دوقلوی چپ و راست با نرده قطعه‌به‌قطعه و بدون بیرون‌زدگی
+// راه‌پله‌های دوقلوی چپ و راست با بدنه و نرده یک‌تکه (ExtrudeGeometry)
 const stairZones = [];
 function buildStraightStair(centerX, isLeft) {
-  const zStart = 2.8;
+  const zStart = 3.1;
   const zEnd = RAIL_Z;
   const yStart = 0.4;
   const yEnd = BALCONY_TOP;
-  const width = 2.8;
-  const steps = 15;
+  const width = 3.2;
+  const steps = 16;
   const stepD = (zStart - zEnd) / steps;
   const stepH = (yEnd - yStart) / steps;
 
   const group = new THREE.Group();
+
   for (let i = 0; i < steps; i++) {
     const hSoFar = (i + 1) * stepH;
     const zCenter = zStart - (i + 0.5) * stepD;
 
-    const stepMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(width, hSoFar, stepD + 0.02),
+    const riserAndBody = new THREE.Mesh(
+      new THREE.BoxGeometry(width, hSoFar, stepD + 0.03),
       woodStepMat
     );
-    stepMesh.position.set(centerX, yStart + hSoFar * 0.5, zCenter);
-    stepMesh.castShadow = true;
-    stepMesh.receiveShadow = true;
-    group.add(stepMesh);
+    riserAndBody.position.set(centerX, yStart + hSoFar * 0.5, zCenter);
+    riserAndBody.castShadow = true;
+    riserAndBody.receiveShadow = true;
+    group.add(riserAndBody);
 
-    const nosing = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.04, 0.06, 0.1),
+    const tread = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.06, 0.06, stepD + 0.14),
       woodDarkMat
     );
-    nosing.position.set(centerX, yStart + hSoFar - 0.02, zCenter + stepD * 0.45);
-    group.add(nosing);
+    tread.position.set(centerX, yStart + hSoFar - 0.01, zCenter + 0.03);
+    tread.receiveShadow = true;
+    group.add(tread);
   }
 
-  const railX = isLeft ? centerX + width * 0.5 - 0.1 : centerX - width * 0.5 + 0.1;
-  const postCount = 6;
-  const postTops = [];
+  const run = zStart - zEnd;
+  const rise = yEnd - yStart;
+  const railX = isLeft ? centerX + width * 0.5 - 0.08 : centerX - width * 0.5 + 0.08;
 
-  for (let i = 0; i <= postCount; i++) {
-    const t = i / postCount;
-    const pz = THREE.MathUtils.lerp(zStart - 0.15, zEnd + 0.15, t);
-    const py = THREE.MathUtils.lerp(yStart, yEnd, t);
-    const postH = 0.92;
+  const railShape = new THREE.Shape();
+  railShape.moveTo(0, 0);
+  railShape.lineTo(run, rise);
+  railShape.lineTo(run, rise + 0.92);
+  railShape.lineTo(run - 0.25, rise + 0.92);
+  railShape.lineTo(0, 0.92);
+  railShape.closePath();
 
-    const post = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, postH, 0.11),
-      woodDarkMat
-    );
-    post.position.set(railX, py + postH * 0.5, pz);
-    post.castShadow = true;
-    group.add(post);
+  const railGeo = new THREE.ExtrudeGeometry(railShape, {
+    depth: 0.14,
+    bevelEnabled: false
+  });
+  const railMesh = new THREE.Mesh(railGeo, woodDarkMat);
+  railMesh.rotation.y = Math.PI * 0.5;
+  railMesh.position.set(railX - 0.07, yStart, zStart);
+  railMesh.castShadow = true;
+  railMesh.receiveShadow = true;
+  group.add(railMesh);
 
-    postTops.push(new THREE.Vector3(railX, py + postH, pz));
-  }
-
-  for (let i = 0; i < postTops.length - 1; i++) {
-    const a = postTops[i];
-    const b = postTops[i + 1];
-    const segVec = new THREE.Vector3().subVectors(b, a);
-    const segLen = segVec.length();
-
-    const seg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.09, segLen + 0.04),
-      woodDarkMat
-    );
-    seg.position.copy(a).addScaledVector(segVec, 0.5);
-    seg.lookAt(b);
-    seg.castShadow = true;
-    group.add(seg);
-  }
+  const railLen = Math.hypot(run, rise);
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.11, railLen), woodDarkMat);
+  topCap.position.set(railX, (yStart + yEnd) * 0.5 + 0.95, (zStart + zEnd) * 0.5);
+  topCap.rotation.x = Math.atan2(rise, run);
+  group.add(topCap);
 
   scene.add(group);
 

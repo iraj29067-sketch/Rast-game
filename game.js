@@ -293,9 +293,10 @@ rug.position.set(0.5, 0.42, -1.2);
 rug.receiveShadow = true;
 scene.add(rug);
 
+// بالکن پشتی و بخش‌های کناری بدون تداخل مستقیم با راه‌پله
 addBox(H_W, 0.36, 3.8, 0, BALCONY_Y, BACK_Z + 1.9, floorMat, true);
-addBox(4.0, 0.36, 12.7, -10.0, BALCONY_Y, -2.05, floorMat, true);
-addBox(4.0, 0.36, 12.7, 10.0, BALCONY_Y, -2.05, floorMat, true);
+addBox(3.6, 0.36, 4.4, -10.0, BALCONY_Y, BACK_Z + 5.6, floorMat, true);
+addBox(3.6, 0.36, 4.4, 10.0, BALCONY_Y, BACK_Z + 5.6, floorMat, true);
 
 const RAIL_Z = BACK_Z + 3.8;
 addBox(15.6, 0.14, 0.18, 0, BALCONY_TOP + 0.95, RAIL_Z, woodDarkMat, true);
@@ -433,15 +434,11 @@ scene.add(chandelierGroup);
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله تمیز و یک‌دست: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد متصل به بالکن، بدون نوار زردِ مزاحم
+// راه‌پله تمیز بدون نوار/تیر موربِ مزاحم: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد متصل به بالکن
 const stairZones = [];
 const stairStepHeights = [];
 
 function createCleanRailSide(group, xPos, zStart, zEnd, yStart, yEnd, isInner) {
-  const run = zStart - zEnd;
-  const rise = yEnd - yStart;
-  const railLen = Math.hypot(run, rise) + 0.16;
-  const slope = Math.atan2(rise, run);
   const railH = 0.96;
 
   // ستون‌های اصلی شروع و پایان
@@ -462,7 +459,7 @@ function createCleanRailSide(group, xPos, zStart, zEnd, yStart, yEnd, isInner) {
     group.add(cap);
   }
 
-  // تیرهای عمودی با فاصله یکسان
+  // تیرهای عمودی با فاصله یکسان (بدون نوار مورب زرد که روی پله خط بیندازد)
   const postCount = 6;
   for (let i = 1; i <= postCount; i++) {
     const t = i / (postCount + 1);
@@ -477,19 +474,6 @@ function createCleanRailSide(group, xPos, zStart, zEnd, yStart, yEnd, isInner) {
     bal.receiveShadow = true;
     group.add(bal);
   }
-
-  // نرده بالایی و میانیِ تمیز
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, railLen), woodStepMat);
-  topRail.position.set(xPos, (yStart + yEnd) * 0.5 + railH, (zStart + zEnd) * 0.5);
-  topRail.rotation.x = slope;
-  topRail.castShadow = true;
-  topRail.receiveShadow = true;
-  group.add(topRail);
-
-  const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, railLen - 0.12), stairTrimMat);
-  midRail.position.set(xPos, (yStart + yEnd) * 0.5 + railH * 0.5, (zStart + zEnd) * 0.5);
-  midRail.rotation.x = slope;
-  group.add(midRail);
 }
 
 function buildCleanStair(centerX, isLeft) {
@@ -517,7 +501,7 @@ function buildCleanStair(centerX, isLeft) {
   landing.receiveShadow = true;
   group.add(landing);
 
-  // پله‌های مجزا + ستون‌های تکیه‌گاه زیرین (بدون تخته یا نوار مورب زرد)
+  // پله‌های مجزا + ستون‌های تکیه‌گاه زیرین
   for (let i = 0; i < steps; i++) {
     const stepTopY = yStart + (i + 1) * stepH;
     const zFront = zStart - i * stepD;

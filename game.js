@@ -110,12 +110,12 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.06;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0x6d93c4, 0x261a12, 0.65));
+scene.add(new THREE.HemisphereLight(0x7aa0cf, 0x2a1d14, 0.68));
 
-const sunLight = new THREE.DirectionalLight(0xffb673, 1.05);
+const sunLight = new THREE.DirectionalLight(0xffb673, 1.0);
 sunLight.position.set(28, 34, 24);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -125,10 +125,6 @@ sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
 scene.add(sunLight);
-
-const hallLampLight = new THREE.PointLight(0xffc97a, 14, 20, 1.6);
-hallLampLight.position.set(0, 6.2, -2.5);
-scene.add(hallLampLight);
 
 const colliders = [];
 const drawers = [];
@@ -158,7 +154,6 @@ const addBox = (w, h, dBox, x, y, z, matOrColor, collide = true, isStair = false
 
 const brassHandleMat = new THREE.MeshStandardMaterial({ color: 0xf2c96b, metalness: 0.8, roughness: 0.25 });
 
-// کمدهای دوکشوِ واقعی (فقط کنار دیوارهای بالکن/پشتی، بدون جعبه اضافه وسط سالن)
 function addNeighborCabinet(variant, x, floorY, z, rotY, colorHex) {
   const g = new THREE.Group();
   g.position.set(x, floorY, z);
@@ -263,12 +258,14 @@ addBox(200, 0.24, 3.3, 0, 0.12, 8.2, 0x7c838e, false);
 const wallMat = new THREE.MeshStandardMaterial({ map: wallpaperTex, roughness: 0.82 });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xebe4d8, roughness: 0.74 });
 const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x452a19, roughness: 0.8 });
+const woodStepMat = new THREE.MeshStandardMaterial({ color: 0x6b442b, roughness: 0.78 });
 const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.78 });
 
 const H_W = 20.0;
 const H_D = 14.0;
 const H_CZ = -2.8;
 const BALCONY_Y = 3.9;
+const BALCONY_TOP = BALCONY_Y + 0.18;
 const CEILING_Y = 7.4;
 
 // کف همکف و فرش گرد وسط سالن
@@ -279,18 +276,18 @@ rug.position.set(0.6, 0.42, -1.6);
 rug.receiveShadow = true;
 scene.add(rug);
 
-// بالکن طبقه بالا
+// بالکن طبقه بالا (پشتی + کناری‌ها)
 addBox(H_W, 0.36, 3.2, 0, BALCONY_Y, -8.2, floorMat, true);
-addBox(3.4, 0.36, 10.8, -8.3, BALCONY_Y, -2.8, floorMat, true);
-addBox(3.4, 0.36, 10.8, 8.3, BALCONY_Y, -2.8, floorMat, true);
+addBox(3.6, 0.36, 10.8, -8.2, BALCONY_Y, -2.8, floorMat, true);
+addBox(3.6, 0.36, 10.8, 8.2, BALCONY_Y, -2.8, floorMat, true);
 
-// نرده بالکن
-addBox(13.6, 0.92, 0.16, 0, BALCONY_Y + 0.58, -6.65, woodDarkMat, true);
-for (let rx = -6.4; rx <= 6.4; rx += 1.05) {
-  addBox(0.1, 0.92, 0.1, rx, BALCONY_Y + 0.58, -6.65, trimMat, false);
+// نرده بالکن رو به سالن
+addBox(12.8, 0.14, 0.18, 0, BALCONY_TOP + 0.95, -6.65, woodDarkMat, true);
+for (let rx = -6.2; rx <= 6.2; rx += 0.95) {
+  addBox(0.1, 0.95, 0.1, rx, BALCONY_TOP + 0.47, -6.65, woodDarkMat, false);
 }
 
-// دیوارهای اصلی خانه + دو درِ سفید پایین دیوار پشتی (مثل عکس)
+// دیوارهای اصلی خانه
 addBox(7.8, 3.6, 0.5, -6.1, 2.0, 4.2, wallMat);
 addBox(7.8, 3.6, 0.5, 6.1, 2.0, 4.2, wallMat);
 addBox(4.4, 0.8, 0.5, 0, 3.4, 4.2, wallMat);
@@ -299,89 +296,166 @@ addBox(0.5, 7.4, H_D, -10.0, 3.8, H_CZ, wallMat);
 addBox(0.5, 7.4, H_D, 10.0, 3.8, H_CZ, wallMat);
 addBox(H_W, 3.6, 0.5, 0, 5.6, 4.2, wallMat);
 
-for (const dx of [-3.2, 3.2]) {
-  addBox(1.5, 2.5, 0.12, dx, 1.65, -9.52, trimMat, false);
-  addBox(1.7, 0.14, 0.18, dx, 2.95, -9.5, woodDarkMat, false);
+// === درِ زیرزمین با قفل‌های رنگی و زنجیر (دقیقاً وسط دیوار پشتی) ===
+const basementDoorGroup = new THREE.Group();
+basementDoorGroup.position.set(0, 0.4, -9.48);
+
+// قاب در
+const bFrameMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.78 });
+const bDoorMat = new THREE.MeshStandardMaterial({ color: 0x5c3620, roughness: 0.7 });
+const bFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.75, 0.2), bFrameMat);
+bFrameLeft.position.set(-1.05, 1.375, 0);
+basementDoorGroup.add(bFrameLeft);
+const bFrameRight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.75, 0.2), bFrameMat);
+bFrameRight.position.set(1.05, 1.375, 0);
+basementDoorGroup.add(bFrameRight);
+const bFrameTop = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.2, 0.22), bFrameMat);
+bFrameTop.position.set(0, 2.75, 0);
+basementDoorGroup.add(bFrameTop);
+
+// لنگه در
+const bDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.92, 2.65, 0.14), bDoorMat);
+bDoorPanel.position.set(0, 1.325, -0.02);
+basementDoorGroup.add(bDoorPanel);
+
+// قفل‌های رنگی و میله/تسمه‌های روی در زیرزمین
+const lockData = [
+  { y: 2.15, color: 0x2f80ed, rot: 0.08 }, // آبی
+  { y: 1.65, color: 0xeb5757, rot: -0.07 }, // قرمز
+  { y: 1.15, color: 0xf2c94c, rot: 0.05 }, // زرد
+  { y: 0.65, color: 0x27ae60, rot: -0.06 } // سبز
+];
+const strapMat = new THREE.MeshStandardMaterial({ color: 0x2b303a, metalness: 0.7, roughness: 0.38 });
+for (const lk of lockData) {
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.11, 0.06), strapMat);
+  strap.position.set(0, lk.y, 0.07);
+  strap.rotation.z = lk.rot;
+  basementDoorGroup.add(strap);
+
+  const lockBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.32, 0.1),
+    new THREE.MeshStandardMaterial({ color: lk.color, metalness: 0.45, roughness: 0.32 })
+  );
+  lockBody.position.set(0, lk.y - 0.04, 0.13);
+  basementDoorGroup.add(lockBody);
+
+  const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 8, 16, Math.PI), brassHandleMat);
+  shackle.position.set(0, lk.y + 0.11, 0.13);
+  basementDoorGroup.add(shackle);
+}
+scene.add(basementDoorGroup);
+
+// دو درِ سفید کناری روی دیوار پشتی (با دستگیره و قاب)
+for (const dx of [-3.6, 3.6]) {
+  addBox(1.5, 2.55, 0.1, dx, 1.68, -9.52, trimMat, false);
+  addBox(1.72, 0.16, 0.16, dx, 2.98, -9.5, woodDarkMat, false);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), brassHandleMat);
+  knob.position.set(dx + (dx < 0 ? 0.55 : -0.55), 1.45, -9.42);
+  scene.add(knob);
 }
 
 // ساعت دیواری روی دیوار پشتی
-const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 24), trimMat);
+const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 24), trimMat);
 clockFace.rotation.x = Math.PI / 2;
-clockFace.position.set(2.4, 2.6, -9.5);
+clockFace.position.set(2.3, 2.7, -9.5);
 scene.add(clockFace);
 
-// سقف تیرچوبی و لوستر
+// === سقف تیرچوبی و لوستر واقعیِ شاخه‌ای ===
 addBox(H_W + 0.6, 0.35, H_D + 0.6, 0, CEILING_Y, H_CZ, 0x26303d, false);
 for (let bx = -8.4; bx <= 8.4; bx += 1.68) {
   addBox(0.28, 0.28, H_D - 0.4, bx, CEILING_Y - 0.22, H_CZ, woodDarkMat, false);
 }
-const chandelier = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 10, 24), woodDarkMat);
-chandelier.rotation.x = Math.PI / 2;
-chandelier.position.set(0, CEILING_Y - 0.9, -2.5);
-scene.add(chandelier);
+
+const chandelierGroup = new THREE.Group();
+chandelierGroup.position.set(0, CEILING_Y - 0.35, -2.5);
+const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.9, 12), strapMat);
+stem.position.y = -0.45;
+chandelierGroup.add(stem);
+
+const hub = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), brassHandleMat);
+hub.position.y = -0.9;
+chandelierGroup.add(hub);
+
+const bulbMat = new THREE.MeshStandardMaterial({
+  color: 0xfff5d6,
+  emissive: 0xffd27a,
+  emissiveIntensity: 3.2
+});
+for (let i = 0; i < 6; i++) {
+  const a = (i / 6) * Math.PI * 2;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.06), woodDarkMat);
+  arm.position.set(Math.cos(a) * 0.48, -0.9, Math.sin(a) * 0.48);
+  arm.rotation.y = -a;
+  chandelierGroup.add(arm);
+
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bulbMat);
+  bulb.position.set(Math.cos(a) * 0.95, -0.82, Math.sin(a) * 0.95);
+  chandelierGroup.add(bulb);
+}
+const hallLampLight = new THREE.PointLight(0xffcf82, 20, 22, 1.5);
+hallLampLight.position.set(0, -1.1, 0);
+chandelierGroup.add(hallLampLight);
+scene.add(chandelierGroup);
 
 // کمدهای دوکشو کنار دیوارهای بالکن
-addNeighborCabinet("tall2", -8.6, BALCONY_Y + 0.18, -8.4, 0, 0x3b96a8);
-addNeighborCabinet("small2", 8.6, BALCONY_Y + 0.18, -8.4, 0, 0xe69a28);
+addNeighborCabinet("tall2", -8.6, BALCONY_TOP, -8.4, 0, 0x3b96a8);
+addNeighborCabinet("small2", 8.6, BALCONY_TOP, -8.4, 0, 0xe69a28);
 
-// راه‌پله‌های متقارن چپ و راست با بدنه شیب‌دار پیوسته (بدون جعبه‌های معلق)
-const stairSteps = [];
-function buildTwinStair(side) {
-  const dir = side === "left" ? -1 : 1;
-  const startX = dir * 3.8;
-  const endX = dir * 8.6;
-  const startZ = 1.6;
-  const endZ = -7.2;
-  const startY = 0.4;
-  const endY = BALCONY_Y + 0.18;
-  const length = Math.hypot(endX - startX, endZ - startZ);
-  const rise = endY - startY;
-  const angle = Math.atan2(rise, length);
+// === راه‌پله‌های دوقلوی چپ و راست (کاملاً صاف، موازی محور Z، متصل به بالکن، بدون چرخش برعکس) ===
+const stairZones = [];
+function buildStraightStair(centerX, isLeft) {
+  const zStart = 1.6;    // شروع از کف همکف
+  const zEnd = -6.6;     // اتصال دقیق به لبه بالکن
+  const yStart = 0.4;
+  const yEnd = BALCONY_TOP;
+  const width = 2.6;
+  const steps = 14;
+  const stepD = (zStart - zEnd) / steps;
+  const stepH = (yEnd - yStart) / steps;
 
-  const rampMat = new THREE.MeshStandardMaterial({ color: 0x5d3d27, roughness: 0.78 });
-  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.34, length), rampMat);
-  ramp.position.set((startX + endX) * 0.5, (startY + endY) * 0.5 - 0.12, (startZ + endZ) * 0.5);
-  ramp.rotation.y = Math.atan2(endX - startX, endZ - startZ);
-  ramp.rotation.x = -angle;
-  ramp.castShadow = true;
-  ramp.receiveShadow = true;
-  scene.add(ramp);
-
-  // نرده پیوسته کنار پله
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, length), woodDarkMat);
-  rail.position.set(
-    (startX + endX) * 0.5 - dir * 1.08,
-    (startY + endY) * 0.5 + 0.48,
-    (startZ + endZ) * 0.5
-  );
-  rail.rotation.y = ramp.rotation.y;
-  rail.rotation.x = -angle;
-  scene.add(rail);
-
-  // تیغه زیرین پله تا کف همکف (بدون معلق ماندن)
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.24, rise + 0.4, length), woodDarkMat);
-  skirt.position.set((startX + endX) * 0.5, startY + rise * 0.5 - 0.18, (startZ + endZ) * 0.5);
-  skirt.rotation.y = ramp.rotation.y;
-  scene.add(skirt);
-
-  // داده‌های ارتفاع پیوسته برای صعود و نزول نرم
-  const samples = 24;
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
-    const sx = THREE.MathUtils.lerp(startX, endX, t);
-    const sz = THREE.MathUtils.lerp(startZ, endZ, t);
-    const sy = THREE.MathUtils.lerp(startY, endY, t);
-    stairSteps.push({
-      xMin: sx - 1.4,
-      xMax: sx + 1.4,
-      zMin: sz - 1.4,
-      zMax: sz + 1.4,
-      topY: sy
-    });
+  const group = new THREE.Group();
+  for (let i = 0; i < steps; i++) {
+    const hSoFar = (i + 1) * stepH;
+    const zCenter = zStart - (i + 0.5) * stepD;
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(width, hSoFar, stepD + 0.02), woodStepMat);
+    stepMesh.position.set(centerX, yStart + hSoFar * 0.5, zCenter);
+    stepMesh.castShadow = true;
+    stepMesh.receiveShadow = true;
+    group.add(stepMesh);
   }
+
+  // نرده چوبی داخلی (رو به وسط سالن)
+  const railX = isLeft ? centerX + width * 0.5 - 0.08 : centerX - width * 0.5 + 0.08;
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    const pz = THREE.MathUtils.lerp(zStart, zEnd, t);
+    const py = THREE.MathUtils.lerp(yStart, yEnd, t);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.95, 0.11), woodDarkMat);
+    post.position.set(railX, py + 0.47, pz);
+    group.add(post);
+  }
+  scene.add(group);
+
+  // نرده افقی-شیب‌دار با طول و زاویه درست
+  const run = zStart - zEnd;
+  const rise = yEnd - yStart;
+  const railLen = Math.hypot(run, rise);
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, railLen), woodDarkMat);
+  railBar.position.set(railX, (yStart + yEnd) * 0.5 + 0.95, (zStart + zEnd) * 0.5);
+  railBar.rotation.x = Math.atan2(rise, run);
+  scene.add(railBar);
+
+  stairZones.push({
+    xMin: centerX - width * 0.5 - 0.15,
+    xMax: centerX + width * 0.5 + 0.15,
+    zStart,
+    zEnd,
+    yStart,
+    yEnd
+  });
 }
-buildTwinStair("left");
-buildTwinStair("right");
+buildStraightStair(-7.8, true);
+buildStraightStair(7.8, false);
 
 // در ورودی اصلی
 const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });
@@ -594,14 +668,14 @@ function hitsWorld(pos, eyeHeight) {
   return false;
 }
 
-function getStairHeight(x, z, currentFeetY) {
-  let best = -Infinity;
-  for (const st of stairSteps) {
-    if (x >= st.xMin && x <= st.xMax && z >= st.zMin && z <= st.zMax) {
-      if (st.topY <= currentFeetY + 1.15 && st.topY > best) best = st.topY;
+function getStairHeight(x, z) {
+  for (const st of stairZones) {
+    if (x >= st.xMin && x <= st.xMax && z <= st.zStart && z >= st.zEnd) {
+      const t = (st.zStart - z) / (st.zStart - st.zEnd);
+      return THREE.MathUtils.lerp(st.yStart, st.yEnd, THREE.MathUtils.clamp(t, 0, 1));
     }
   }
-  return best;
+  return -Infinity;
 }
 
 const clock = new THREE.Clock();
@@ -646,12 +720,12 @@ function animate() {
 
   let floorFeetY = 0;
   if (insideHouse) {
-    const stairY = getStairHeight(playerPos.x, playerPos.z, currentFeetY);
-    const onBalcony = playerPos.z < -6.6 || Math.abs(playerPos.x) > 6.65;
+    const stairY = getStairHeight(playerPos.x, playerPos.z);
+    const onBalcony = playerPos.z < -6.6 || Math.abs(playerPos.x) > 6.45;
     if (stairY > -Infinity) {
       floorFeetY = stairY;
-    } else if (onBalcony && currentFeetY >= 3.4) {
-      floorFeetY = BALCONY_Y + 0.18;
+    } else if (onBalcony && currentFeetY >= 3.2) {
+      floorFeetY = BALCONY_TOP;
     } else {
       floorFeetY = 0.4;
     }

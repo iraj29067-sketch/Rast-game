@@ -274,8 +274,8 @@ const wallMat = new THREE.MeshStandardMaterial({ map: wallpaperTex, roughness: 0
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xebe4d8, roughness: 0.74 });
 const woodDarkMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0x6b3e22, roughness: 0.78, metalness: 0.04 });
 const woodStepMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0x8f5834, roughness: 0.74, metalness: 0.04 });
-const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x3f2212, roughness: 0.84, metalness: 0.04 });
-const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.78 });
+const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x351c0e, roughness: 0.9, metalness: 0.02 });
+const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.88 });
 
 const H_W = 24.0;
 const H_D = 16.5;
@@ -293,7 +293,7 @@ rug.position.set(0.5, 0.42, -1.2);
 rug.receiveShadow = true;
 scene.add(rug);
 
-// بالکن پشتی (بدون باکسِ اضافه زیر راه‌پله که مثل تیر زرد دیده شود)
+// بالکن پشتی (بدون برآمدگی یا درخشش زیر راه‌پله)
 addBox(H_W, 0.36, 3.8, 0, BALCONY_Y, BACK_Z + 1.9, floorMat, true);
 
 const RAIL_Z = BACK_Z + 3.8;
@@ -432,7 +432,7 @@ scene.add(chandelierGroup);
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله تمیز بدون تیر روشنِ زیرین: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد متصل به بالکن
+// راه‌پله تمیز بدون تخته/نوار روشنِ زیرین: ۱۸ پله مجزا، ستون‌های عمودی، پاگرد هم‌تراز
 const stairZones = [];
 const stairStepHeights = [];
 
@@ -486,13 +486,13 @@ function buildCleanStair(centerX, isLeft) {
 
   const group = new THREE.Group();
 
-  // پاگرد متصل به لبه بالکن (تیره و هم‌تراز، بدون درخششِ زرد)
-  const landingDepth = 0.68;
+  // پاگرد نازک و هم‌تراز با لبه بالکن (بدون نوار زردِ بیرون‌زده)
+  const landingDepth = 0.45;
   const landing = new THREE.Mesh(
-    new THREE.BoxGeometry(width + 0.1, 0.12, landingDepth),
+    new THREE.BoxGeometry(width, 0.08, landingDepth),
     stairTrimMat
   );
-  landing.position.set(centerX, yEnd - 0.06, zEnd - landingDepth * 0.5 + 0.12);
+  landing.position.set(centerX, yEnd - 0.04, zEnd - landingDepth * 0.5 + 0.04);
   landing.castShadow = true;
   landing.receiveShadow = true;
   group.add(landing);
@@ -513,7 +513,7 @@ function buildCleanStair(centerX, isLeft) {
     group.add(riser);
 
     const tread = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.04, 0.075, stepD - 0.03),
+      new THREE.BoxGeometry(width, 0.075, stepD - 0.03),
       woodStepMat
     );
     tread.position.set(centerX, stepTopY - 0.0375, zCenter);
@@ -522,13 +522,13 @@ function buildCleanStair(centerX, isLeft) {
     group.add(tread);
 
     const nosing = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.08, 0.05, 0.07),
+      new THREE.BoxGeometry(width + 0.02, 0.045, 0.065),
       stairTrimMat
     );
-    nosing.position.set(centerX, stepTopY - 0.025, zFront - 0.01);
+    nosing.position.set(centerX, stepTopY - 0.022, zFront - 0.01);
     group.add(nosing);
 
-    if (i > 0 && i % 3 === 0) {
+    if (i > 0 && i % 4 === 0) {
       const supportH = Math.max(0.18, stepTopY - 0.075 - yStart);
       for (const sx of [-width * 0.5 + 0.18, width * 0.5 - 0.18]) {
         const post = new THREE.Mesh(

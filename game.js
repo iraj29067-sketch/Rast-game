@@ -6,7 +6,6 @@ window.RastMultiplayerHook = {
   players: new Map(),
   onLocalState: null,
   musicController: null,
-  // کلید در شروع دست بازیکن نیست؛ داخل سالن گم شده است
   inventory: ["flashlight", null, null],
   selectedSlot: 0
 };
@@ -37,7 +36,6 @@ const grassTex = makeCanvasTexture((ctx, w, h) => {
   }
 }, 28, 28);
 
-// دیوار سبز پرجزئیات الهام‌گرفته از Secret Neighbor
 const wallpaperTex = makeCanvasTexture((ctx, w, h) => {
   ctx.fillStyle = "#195c4e";
   ctx.fillRect(0, 0, w, h);
@@ -128,8 +126,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1622);
 scene.fog = new THREE.FogExp2(0x121b26, 0.011);
 
-// FOV کمی بازتر تا محیط خانه بزرگ‌تر و خواناتر دیده شود
-const camera = new THREE.PerspectiveCamera(82, innerWidth / innerHeight, 0.08, 240);
+// FOV بازتر مثل حس دیدِ وسیع‌تر Secret Neighbor بدون تغییر اندازهٔ کمدها یا کاراکتر
+const camera = new THREE.PerspectiveCamera(88, innerWidth / innerHeight, 0.08, 240);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -193,6 +191,11 @@ const addColliderBox = (w, h, dBox, x, y, z, isStair = false) => {
 };
 
 const brassHandleMat = new THREE.MeshStandardMaterial({ color: 0xf2c96b, metalness: 0.8, roughness: 0.25 });
+const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.78 });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
+const metalMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, metalness: 0.75, roughness: 0.32 });
+const lensMat = new THREE.MeshStandardMaterial({ color: 0xfff3d1, emissive: 0xffd27d, emissiveIntensity: 3.0 });
+const strapMat = new THREE.MeshStandardMaterial({ color: 0x252a33, metalness: 0.74, roughness: 0.36 });
 
 function addNeighborCabinet(variant, x, floorY, z, rotY, colorHex) {
   const g = new THREE.Group();
@@ -311,7 +314,6 @@ const BALCONY_Y = 4.0;
 const BALCONY_TOP = BALCONY_Y + 0.18;
 const CEILING_Y = 7.7;
 
-// کف و بالکن کاملاً چسبیده به دیوارها بدون درز
 addBox(H_W + 0.6, 0.45, H_D + 0.6, 0, 0.22, H_CZ, floorMat, false);
 const rug = new THREE.Mesh(new THREE.CircleGeometry(2.7, 36), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92 }));
 rug.rotation.x = -Math.PI / 2;
@@ -335,7 +337,7 @@ addBox(0.55, 8.0, H_D + 0.6, -12.0, 4.0, H_CZ, wallMat);
 addBox(0.55, 8.0, H_D + 0.6, 12.0, 4.0, H_CZ, wallMat);
 addBox(H_W + 0.6, 4.0, 0.55, 0, 5.8, FRONT_Z, wallMat);
 
-// در قفل‌شده زیرزمین با جزئیات بیشتر به سبک Secret Neighbor
+// در قفل‌شده زیرزمین با قفل‌های نامنظم و پراکنده
 const BASEMENT_DOOR_X = -4.2;
 const basementDoorGroup = new THREE.Group();
 basementDoorGroup.position.set(BASEMENT_DOOR_X, 0.42, BACK_Z + 0.34);
@@ -364,28 +366,33 @@ for (const py of [0.72, 2.02]) {
 }
 
 const lockData = [
-  { y: 2.22, color: 0x2f80ed, rot: 0.08 },
-  { y: 1.72, color: 0xeb5757, rot: -0.07 },
-  { y: 1.22, color: 0xf2c94c, rot: 0.05 },
-  { y: 0.72, color: 0x27ae60, rot: -0.06 }
+  { x: -0.58, y: 2.38, color: 0x2f80ed, rot: 0.18 },
+  { x: 0.62, y: 1.96, color: 0xeb5757, rot: -0.22 },
+  { x: -0.45, y: 1.38, color: 0xf2c94c, rot: 0.12 },
+  { x: 0.54, y: 0.78, color: 0x27ae60, rot: -0.14 }
 ];
-const strapMat = new THREE.MeshStandardMaterial({ color: 0x252a33, metalness: 0.74, roughness: 0.36 });
 for (const lk of lockData) {
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.13, 0.07), strapMat);
-  strap.position.set(0, lk.y, 0.08);
-  strap.rotation.z = lk.rot;
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.11, 0.05), strapMat);
+  strap.position.set(0, lk.y, 0.068);
+  strap.rotation.z = lk.rot * 0.35;
   basementDoorGroup.add(strap);
 
+  const lockGroup = new THREE.Group();
+  lockGroup.position.set(lk.x, lk.y, 0.11);
+  lockGroup.rotation.z = lk.rot;
+
   const lockBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.36, 0.12),
+    new THREE.BoxGeometry(0.28, 0.32, 0.06),
     new THREE.MeshStandardMaterial({ color: lk.color, metalness: 0.45, roughness: 0.3 })
   );
-  lockBody.position.set(0, lk.y - 0.04, 0.14);
-  basementDoorGroup.add(lockBody);
+  lockBody.position.set(0, -0.04, 0);
+  lockGroup.add(lockBody);
 
-  const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.028, 8, 16, Math.PI), brassHandleMat);
-  shackle.position.set(0, lk.y + 0.13, 0.14);
-  basementDoorGroup.add(shackle);
+  const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.024, 8, 16, Math.PI), brassHandleMat);
+  shackle.position.set(0, 0.11, 0);
+  lockGroup.add(shackle);
+
+  basementDoorGroup.add(lockGroup);
 }
 scene.add(basementDoorGroup);
 
@@ -507,20 +514,16 @@ minuteHand.rotation.z = 0.45;
 clockGroup.add(minuteHand);
 scene.add(clockGroup);
 
-// تابلوها و قاب عکس‌های پرجزئیات روی دیوارهای سالن و بالکن
+// تابلوها و قاب عکس‌های پرجزئیات (کاملاً دور از محدودهٔ راه‌پله)
 const artSpecs = [
-  { x: -9.8, y: 5.95, z: BACK_Z + 0.31, w: 1.05, h: 0.78, color: 0x8b4a2b },
-  { x: -7.8, y: 5.45, z: BACK_Z + 0.31, w: 0.85, h: 0.66, color: 0x3a6073 },
-  { x: -2.4, y: 6.1, z: BACK_Z + 0.31, w: 1.15, h: 0.82, color: 0x9e7436 },
-  { x: 2.5, y: 6.05, z: BACK_Z + 0.31, w: 1.0, h: 0.75, color: 0x6f394c },
-  { x: 8.4, y: 5.8, z: BACK_Z + 0.31, w: 1.1, h: 0.78, color: 0x2f6b5d },
-  { x: -11.65, y: 2.55, z: -2.8, w: 1.1, h: 0.8, color: 0xb06b34, rotY: Math.PI / 2 },
-  { x: 11.65, y: 2.65, z: -1.6, w: 1.15, h: 0.82, color: 0x456b85, rotY: -Math.PI / 2 }
+  { x: -8.2, y: 6.25, z: BACK_Z + 0.31, w: 1.02, h: 0.76, color: 0x8b4a2b },
+  { x: -2.4, y: 6.25, z: BACK_Z + 0.31, w: 1.12, h: 0.8, color: 0x9e7436 },
+  { x: 2.5, y: 6.2, z: BACK_Z + 0.31, w: 0.98, h: 0.74, color: 0x6f394c },
+  { x: 8.2, y: 6.15, z: BACK_Z + 0.31, w: 1.06, h: 0.76, color: 0x2f6b5d }
 ];
 for (const a of artSpecs) {
   const gArt = new THREE.Group();
   gArt.position.set(a.x, a.y, a.z);
-  if (a.rotY) gArt.rotation.y = a.rotY;
 
   const frame = new THREE.Mesh(new THREE.BoxGeometry(a.w + 0.14, a.h + 0.14, 0.08), woodDarkMat);
   gArt.add(frame);
@@ -604,7 +607,7 @@ for (const gz of [-4.6, 1.4]) {
   }
 }
 
-// مبلمان پرجزئیات سالن (مبل راحتی، صندلی کلاسیک و میز چوبی کنار فرش)
+// مبلمان پرجزئیات سالن
 function addLoungeDecor() {
   const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x7c392b, roughness: 0.88 });
   const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x9b4b38, roughness: 0.86 });
@@ -687,7 +690,7 @@ addLoungeDecor();
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// راه‌پله با برخورد تمیز (بدون گیر کردن و بدون رد شدن از زیر)
+// راه‌پله با برخورد تمیز
 const stairZones = [];
 const stairStepHeights = [];
 
@@ -828,27 +831,58 @@ doorHandle.position.set(3.92, -0.08, 0.18);
 doorPivot.add(doorHandle);
 scene.add(doorPivot);
 
-// آیتم‌های قابل برداشتن در محیط (کلید گم‌شده روی میز سالن)
+// کلید طلایی سه‌بعدی
 function createKeyMesh() {
   const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 10, 20), brassHandleMat);
-  ring.position.set(-0.14, 0, 0);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 10, 20), brassHandleMat);
+  ring.position.set(-0.13, 0, 0);
   g.add(ring);
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.045, 0.045), brassHandleMat);
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.042, 0.042), brassHandleMat);
   shaft.position.set(0.08, 0, 0);
   g.add(shaft);
-  const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.075, 0.045), brassHandleMat);
-  tooth1.position.set(0.16, -0.045, 0);
+  const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.07, 0.042), brassHandleMat);
+  tooth1.position.set(0.15, -0.042, 0);
   g.add(tooth1);
-  const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.045), brassHandleMat);
-  tooth2.position.set(0.21, -0.038, 0);
+  const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.055, 0.042), brassHandleMat);
+  tooth2.position.set(0.2, -0.035, 0);
   g.add(tooth2);
   return g;
 }
 
+// مدل واقعی چراغ‌قوه برای وقتی که روی زمین می‌افتد (نه شبیه چوب)
+function createFlashlightMesh() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.28, 16), metalMat);
+  body.rotation.x = Math.PI * 0.5;
+  body.position.set(0, 0, -0.02);
+  g.add(body);
+
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.038, 0.08, 16), metalMat);
+  head.rotation.x = Math.PI * 0.5;
+  head.position.set(0, 0, -0.18);
+  g.add(head);
+
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.048, 16), lensMat);
+  lens.position.set(0, 0, -0.221);
+  lens.rotation.y = Math.PI;
+  g.add(lens);
+
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.06, 16), strapMat);
+  grip.rotation.x = Math.PI * 0.5;
+  grip.position.set(0, 0, 0.05);
+  g.add(grip);
+
+  return g;
+}
+
 function spawnWorldItem(type, pos, vel = new THREE.Vector3()) {
-  const mesh = type === "key" ? createKeyMesh() : new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.28, 12), brassHandleMat);
+  const mesh = type === "key" ? createKeyMesh() : createFlashlightMesh();
   mesh.position.copy(pos);
+  if (type === "key") {
+    mesh.rotation.set(Math.PI * 0.5, 0, Math.random() * Math.PI);
+  } else {
+    mesh.rotation.set(0, Math.random() * Math.PI, Math.PI * 0.5);
+  }
   mesh.castShadow = true;
   scene.add(mesh);
   worldItems.push({
@@ -861,7 +895,7 @@ function spawnWorldItem(type, pos, vel = new THREE.Vector3()) {
 }
 
 // قرار دادن کلید گم‌شده روی میز سالن
-spawnWorldItem("key", new THREE.Vector3(0.7, 1.12, -1.1));
+spawnWorldItem("key", new THREE.Vector3(0.7, 1.06, -1.1));
 
 // بازیکن و دست اول‌شخص
 const playerPos = new THREE.Vector3(0, 1.72, 13.5);
@@ -878,11 +912,6 @@ scene.add(camera);
 const viewModel = new THREE.Group();
 viewModel.position.set(0.36, -0.34, -0.58);
 camera.add(viewModel);
-
-const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.78 });
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 });
-const metalMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, metalness: 0.75, roughness: 0.32 });
-const lensMat = new THREE.MeshStandardMaterial({ color: 0xfff3d1, emissive: 0xffd27d, emissiveIntensity: 3.0 });
 
 const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.18, 10, 16), sleeveMat);
 upperSleeve.rotation.set(Math.PI * 0.43, 0.12, -0.18);
@@ -931,11 +960,10 @@ lensMesh.rotation.y = Math.PI;
 torchGroup.add(lensMesh);
 viewModel.add(torchGroup);
 
-// مدل سه‌بعدیِ کلید وقتی در دست بازیکن باشد
 const heldKeyMesh = createKeyMesh();
-heldKeyMesh.scale.setScalar(0.85);
-heldKeyMesh.position.set(0.04, 0.03, -0.18);
-heldKeyMesh.rotation.set(0.2, 0.6, -0.25);
+heldKeyMesh.scale.setScalar(0.95);
+heldKeyMesh.position.set(0.01, 0.03, -0.14);
+heldKeyMesh.rotation.set(0.08, Math.PI * 0.5, -0.12);
 heldKeyMesh.visible = false;
 viewModel.add(heldKeyMesh);
 
@@ -993,10 +1021,10 @@ function dropSelectedItem() {
 
   inv[idx] = null;
   const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).normalize();
-  const dropPos = playerPos.clone().addScaledVector(forward, 1.05);
-  dropPos.y -= 0.35;
-  const dropVel = forward.multiplyScalar(2.6);
-  dropVel.y = 1.4;
+  const dropPos = playerPos.clone().addScaledVector(forward, 1.0);
+  dropPos.y -= 0.4;
+  const dropVel = forward.multiplyScalar(1.4);
+  dropVel.y = -0.5;
   spawnWorldItem(item, dropPos, dropVel);
   selectHotbarSlot(idx);
 }
@@ -1108,6 +1136,9 @@ window.addEventListener("keydown", (e) => {
     if (lookedItem && pickupWorldItem(lookedItem)) {
       return;
     }
+    const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 3.6 && playerPos.y < 3.6;
+    if (nearLockedDoor) return;
+
     const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z);
     if (dDoor < 4.6 && playerPos.y < 3.6) {
       doorWantedOpen = !doorWantedOpen;
@@ -1246,18 +1277,17 @@ function animate() {
     onGround = true;
   }
 
-  // فیزیک ساده برای آیتم‌های رهاشده در محیط
   for (const w of worldItems) {
+    if (w.grounded) continue;
     w.vel.y -= 14.0 * dt;
     w.mesh.position.addScaledVector(w.vel, dt);
-    w.mesh.rotation.y += dt * 1.4;
 
     const wInside = Math.abs(w.mesh.position.x) < 11.5 && w.mesh.position.z < FRONT_Z - 0.4 && w.mesh.position.z > BACK_Z + 0.4;
-    let wFloor = 0.14;
+    let wFloor = 0.08;
     if (wInside) {
       const stY = getStairHeight(w.mesh.position.x, w.mesh.position.z, w.mesh.position.y);
       const onBal = w.mesh.position.z < RAIL_Z && w.mesh.position.y > 3.2;
-      wFloor = stY > -Infinity ? stY + 0.12 : onBal ? BALCONY_TOP + 0.12 : 0.56;
+      wFloor = stY > -Infinity ? stY + 0.06 : onBal ? BALCONY_TOP + 0.06 : 0.49;
     }
     if (w.mesh.position.y <= wFloor) {
       w.mesh.position.y = wFloor;
@@ -1311,9 +1341,10 @@ function animate() {
   camera.rotation.x = pitch;
 
   const lookedItem = findLookedWorldItem();
-  const nearDoor = !lookedItem && Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z) < 4.8 && playerPos.y < 3.6;
-  const nearUpperDoor = !lookedItem && !nearDoor ? findNearbyUpperDoor() : null;
-  const lookedDrawer = !lookedItem && !nearDoor && !nearUpperDoor ? findLookedDrawer() : null;
+  const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 3.6 && playerPos.y < 3.6;
+  const nearDoor = !lookedItem && !nearLockedDoor && Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z) < 4.8 && playerPos.y < 3.6;
+  const nearUpperDoor = !lookedItem && !nearLockedDoor && !nearDoor ? findNearbyUpperDoor() : null;
+  const lookedDrawer = !lookedItem && !nearLockedDoor && !nearDoor && !nearUpperDoor ? findLookedDrawer() : null;
   promptEl.style.display = lookedItem || nearDoor || nearUpperDoor || lookedDrawer ? "block" : "none";
   if (lookedItem) promptEl.textContent = `E - برداشتن ${lookedItem.label}`;
   else if (nearDoor) promptEl.textContent = doorWantedOpen ? "E - بستن در" : "E - باز کردن در";

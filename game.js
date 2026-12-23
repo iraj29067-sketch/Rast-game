@@ -304,7 +304,6 @@ const woodStepMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0
 const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x3a1f10, roughness: 0.92, metalness: 0.02 });
 const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.88 });
 
-// فضای سمت چپ خانه را بزرگ‌تر کردیم تا درِ جدید کنار راه‌پله چپ راحت جا بشه
 const LEFT_WALL_X = -14.8;
 const RIGHT_WALL_X = 12.0;
 const H_W = RIGHT_WALL_X - LEFT_WALL_X;
@@ -332,19 +331,15 @@ for (let rx = -7.5; rx <= 7.5; rx += 1.05) {
   addBox(0.1, 0.95, 0.1, rx, BALCONY_TOP + 0.47, RAIL_Z, woodDarkMat, false);
 }
 
-// دیوار جلویی با حفظ مرکز درِ ورودی در x=0
 const leftFrontLen = -2.4 - LEFT_WALL_X;
 addBox(leftFrontLen, 3.6, 0.55, LEFT_WALL_X + leftFrontLen * 0.5, 2.0, FRONT_Z, wallMat);
 const rightFrontLen = RIGHT_WALL_X - 2.4;
 addBox(rightFrontLen, 3.6, 0.55, 2.4 + rightFrontLen * 0.5, 2.0, FRONT_Z, wallMat);
 addBox(4.8, 0.85, 0.55, 0, 3.4, FRONT_Z, wallMat);
-
 addBox(H_W + 0.6, 8.0, 0.55, H_CX, 4.0, BACK_Z, wallMat);
-addBox(0.55, 8.0, H_D + 0.6, LEFT_WALL_X, 4.0, H_CZ, wallMat);
-addBox(0.55, 8.0, H_D + 0.6, RIGHT_WALL_X, 4.0, H_CZ, wallMat);
 addBox(H_W + 0.6, 4.0, 0.55, H_CX, 5.8, FRONT_Z, wallMat);
 
-// در قفل‌شده زیرزمین با قفل‌های نامنظم و پراکنده
+// در قفل‌شده زیرزمین
 const BASEMENT_DOOR_X = -4.2;
 const basementDoorGroup = new THREE.Group();
 basementDoorGroup.position.set(BASEMENT_DOOR_X, 0.42, BACK_Z + 0.34);
@@ -403,7 +398,7 @@ for (const lk of lockData) {
 }
 scene.add(basementDoorGroup);
 
-// بخاری بزرگ‌تر و پرجزئیات‌تر درست کنار در قفل‌شده
+// بخاری سالن اصلی
 const stoveGroup = new THREE.Group();
 stoveGroup.position.set(BASEMENT_DOOR_X + 2.45, 0.42, BACK_Z + 0.92);
 const stoveMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, metalness: 0.72, roughness: 0.4 });
@@ -449,10 +444,11 @@ stoveGroup.add(stoveLight);
 scene.add(stoveGroup);
 addColliderBox(1.48, 2.15, 1.18, BASEMENT_DOOR_X + 2.45, 1.49, BACK_Z + 0.92);
 
-// تابع ساخت درهای اتاق (برای طبقه بالا و درِ جدیدِ کنار راه‌پله چپ)
-function addHingedDoor(xPos, floorY, zPos, label, openDir = 1) {
+// درهای لولایی
+function addHingedDoor(xPos, floorY, zPos, label, openDir = 1, rotY = 0) {
   const g = new THREE.Group();
   g.position.set(xPos, floorY, zPos);
+  g.rotation.y = rotY;
 
   const frameSide = new THREE.BoxGeometry(0.18, 2.62, 0.22);
   const fL = new THREE.Mesh(frameSide, trimMat);
@@ -501,10 +497,11 @@ function addHingedDoor(xPos, floorY, zPos, label, openDir = 1) {
 addHingedDoor(-5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق چپ", -1);
 addHingedDoor(5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق راست", 1);
 
-// درِ جدید طبقه پایین، دقیقاً سمت چپِ پایینِ راه‌پلهٔ چپ (در فضای بازِ جدید)
-addHingedDoor(-13.1, 0.44, BACK_Z + 0.34, "در اتاق پایین چپ", -1);
+// درهای متصل به دو سالن جدیدِ هم‌سطح (چپ: کتابخانه | راست: آشپزخانه و غذاخوری)
+addHingedDoor(LEFT_WALL_X, 0.44, -2.1, "در کتابخانه", -1, Math.PI * 0.5);
+addHingedDoor(RIGHT_WALL_X, 0.44, -2.1, "در آشپزخانه و غذاخوری", 1, -Math.PI * 0.5);
 
-// ساعت دیواری در ارتفاع بالا روی دیوار پشتی
+// ساعت دیواری
 const clockGroup = new THREE.Group();
 clockGroup.position.set(0, 6.2, BACK_Z + 0.34);
 
@@ -526,7 +523,7 @@ minuteHand.rotation.z = 0.45;
 clockGroup.add(minuteHand);
 scene.add(clockGroup);
 
-// تابلوها و قاب عکس‌های پرجزئیات (کاملاً دور از محدودهٔ راه‌پله)
+// تابلوها
 const artSpecs = [
   { x: -8.2, y: 6.25, z: BACK_Z + 0.31, w: 1.02, h: 0.76, color: 0x8b4a2b },
   { x: -2.4, y: 6.25, z: BACK_Z + 0.31, w: 1.12, h: 0.8, color: 0x9e7436 },
@@ -556,7 +553,7 @@ for (const a of artSpecs) {
   scene.add(gArt);
 }
 
-// سقف تیرچوبی، لوستر شاخه‌ای، ریسه‌های رنگی و پرچم‌های تزیینی سالن
+// سقف و لوستر و ریسه‌ها
 addBox(H_W + 1.0, 0.42, H_D + 1.0, H_CX, CEILING_Y, H_CZ, 0x26303d, false);
 for (let bx = -13.0; bx <= 10.2; bx += 1.85) {
   addBox(0.28, 0.28, H_D - 0.2, bx, CEILING_Y - 0.24, H_CZ, woodDarkMat, false);
@@ -619,7 +616,7 @@ for (const gz of [-4.6, 1.4]) {
   }
 }
 
-// مبلمان پرجزئیات سالن
+// مبلمان سالن اصلی
 function addLoungeDecor() {
   const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x7c392b, roughness: 0.88 });
   const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x9b4b38, roughness: 0.86 });
@@ -701,6 +698,171 @@ addLoungeDecor();
 
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
+
+// =========================================================
+// سالن‌های جدیدِ هم‌سطح طبق نقشه واقعی Secret Neighbor
+// 1. سمت چپ: کتابخانه (Library) با قفسه‌های بلند کتاب
+// 2. سمت راست: آشپزخانه و سالن غذاخوری متصل (Kitchen & Dining)
+// =========================================================
+const sideRooms = [];
+
+function buildBookshelf(x, y, z, rotY, width = 2.6, height = 4.6, depth = 0.65) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), woodDarkMat);
+  frame.position.y = height * 0.5;
+  frame.castShadow = true;
+  frame.receiveShadow = true;
+  g.add(frame);
+
+  const bookColors = [0x8b2635, 0x1f5f74, 0xc87d20, 0x2f6b4f, 0x6d3b7d, 0xb84a27];
+  const shelfCount = 5;
+  for (let s = 0; s < shelfCount; s++) {
+    const sy = 0.48 + s * 0.82;
+    const recess = new THREE.Mesh(new THREE.BoxGeometry(width - 0.24, 0.58, 0.14), stairTrimMat);
+    recess.position.set(0, sy, depth * 0.5 - 0.04);
+    g.add(recess);
+
+    const bookCount = 9;
+    const bw = (width - 0.36) / bookCount;
+    for (let b = 0; b < bookCount; b++) {
+      const col = bookColors[(s * 3 + b) % bookColors.length];
+      const bh = 0.42 + ((s + b) % 3) * 0.06;
+      const book = new THREE.Mesh(
+        new THREE.BoxGeometry(bw * 0.82, bh, 0.18),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.78 })
+      );
+      book.position.set(
+        -(width - 0.36) * 0.5 + (b + 0.5) * bw,
+        sy - 0.26 + bh * 0.5,
+        depth * 0.5 + 0.02
+      );
+      book.castShadow = true;
+      g.add(book);
+    }
+  }
+  scene.add(g);
+  addColliderBox(
+    Math.abs(Math.cos(rotY)) * width + Math.abs(Math.sin(rotY)) * depth,
+    height,
+    Math.abs(Math.sin(rotY)) * width + Math.abs(Math.cos(rotY)) * depth,
+    x,
+    y + height * 0.5,
+    z
+  );
+}
+
+function buildLibraryRoom() {
+  const xMin = -26.8;
+  const xMax = LEFT_WALL_X;
+  const zMin = BACK_Z;
+  const zMax = FRONT_Z;
+  const w = xMax - xMin;
+  const dRoom = zMax - zMin;
+  const cx = (xMin + xMax) * 0.5;
+  const cz = (zMin + zMax) * 0.5;
+
+  sideRooms.push({ xMin: xMin + 0.35, xMax: xMax + 0.3, zMin: zMin + 0.35, zMax: zMax - 0.35, floorY: 0.44 });
+
+  addBox(w + 0.5, 0.45, dRoom + 0.5, cx, 0.22, cz, floorMat, false);
+  addBox(w + 0.5, 0.42, dRoom + 0.5, cx, CEILING_Y, cz, 0x26303d, false);
+  addBox(w + 0.5, 8.0, 0.55, cx, 4.0, zMin, woodDarkMat);
+  addBox(w + 0.5, 8.0, 0.55, cx, 4.0, zMax, woodDarkMat);
+  addBox(0.55, 8.0, dRoom + 0.5, xMin, 4.0, cz, woodDarkMat);
+
+  const doorZ = -2.1;
+  const doorGap = 2.2;
+  const backSegLen = (doorZ - doorGap * 0.5) - zMin;
+  const frontSegLen = zMax - (doorZ + doorGap * 0.5);
+  if (backSegLen > 0.2) addBox(0.55, 8.0, backSegLen, xMax, 4.0, zMin + backSegLen * 0.5, wallMat);
+  if (frontSegLen > 0.2) addBox(0.55, 8.0, frontSegLen, xMax, 4.0, zMax - frontSegLen * 0.5, wallMat);
+  addBox(0.55, 4.7, doorGap, xMax, 5.85, doorZ, wallMat);
+
+  buildBookshelf(cx - 4.2, 0.44, zMin + 0.72, 0, 3.6, 4.8, 0.72);
+  buildBookshelf(cx + 2.4, 0.44, zMin + 0.72, 0, 3.6, 4.8, 0.72);
+  buildBookshelf(cx - 4.2, 0.44, zMax - 0.72, Math.PI, 3.6, 4.8, 0.72);
+  buildBookshelf(cx + 2.4, 0.44, zMax - 0.72, Math.PI, 3.6, 4.8, 0.72);
+  buildBookshelf(xMin + 0.72, 0.44, 0, Math.PI * 0.5, 4.2, 4.8, 0.72);
+
+  addBox(2.6, 0.12, 1.3, cx, 1.24, -1.6, woodStepMat);
+  addColliderBox(2.6, 0.8, 1.3, cx, 0.84, -1.6);
+
+  const libLamp = new THREE.PointLight(0xffcb7d, 16, 22, 1.45);
+  libLamp.position.set(cx, 5.4, -1.6);
+  scene.add(libLamp);
+}
+
+function buildKitchenAndDiningRoom() {
+  const xMin = RIGHT_WALL_X;
+  const xMax = 31.0;
+  const zMin = BACK_Z;
+  const zMax = FRONT_Z;
+  const w = xMax - xMin;
+  const dRoom = zMax - zMin;
+  const cx = (xMin + xMax) * 0.5;
+  const cz = (zMin + zMax) * 0.5;
+
+  sideRooms.push({ xMin: xMin - 0.3, xMax: xMax - 0.35, zMin: zMin + 0.35, zMax: zMax - 0.35, floorY: 0.44 });
+
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0xc8c0ae, roughness: 0.72 });
+  const kitchenWallMat = new THREE.MeshStandardMaterial({ color: 0x3b6e7c, roughness: 0.84 });
+  const cabYellowMat = new THREE.MeshStandardMaterial({ color: 0xd89c2e, roughness: 0.65 });
+  const counterMat = new THREE.MeshStandardMaterial({ color: 0x393f47, roughness: 0.55 });
+  const archRedMat = new THREE.MeshStandardMaterial({ color: 0x8e2d24, roughness: 0.72 });
+
+  addBox(w + 0.5, 0.45, dRoom + 0.5, cx, 0.22, cz, tileMat, false);
+  addBox(w + 0.5, 0.42, dRoom + 0.5, cx, CEILING_Y, cz, 0x26303d, false);
+  addBox(w + 0.5, 8.0, 0.55, cx, 4.0, zMin, kitchenWallMat);
+  addBox(w + 0.5, 8.0, 0.55, cx, 4.0, zMax, kitchenWallMat);
+  addBox(0.55, 8.0, dRoom + 0.5, xMax, 4.0, cz, kitchenWallMat);
+
+  const doorZ = -2.1;
+  const doorGap = 2.2;
+  const backSegLen = (doorZ - doorGap * 0.5) - zMin;
+  const frontSegLen = zMax - (doorZ + doorGap * 0.5);
+  if (backSegLen > 0.2) addBox(0.55, 8.0, backSegLen, xMin, 4.0, zMin + backSegLen * 0.5, wallMat);
+  if (frontSegLen > 0.2) addBox(0.55, 8.0, frontSegLen, xMin, 4.0, zMax - frontSegLen * 0.5, wallMat);
+  addBox(0.55, 4.7, doorGap, xMin, 5.85, doorZ, wallMat);
+
+  const archZ = -1.8;
+  addBox(4.4, 7.2, 0.45, xMin + 2.2, 4.0, archZ, kitchenWallMat);
+  addBox(5.2, 7.2, 0.45, xMax - 2.6, 4.0, archZ, kitchenWallMat);
+  addBox(w - 9.6, 2.2, 0.45, cx, 6.2, archZ, archRedMat);
+  addBox(0.32, 5.1, 0.52, xMin + 4.4, 3.0, archZ, archRedMat);
+  addBox(0.32, 5.1, 0.52, xMax - 5.2, 3.0, archZ, archRedMat);
+
+  addBox(5.6, 0.96, 1.05, xMin + 3.6, 0.92, zMin + 0.85, cabYellowMat);
+  addBox(5.7, 0.12, 1.14, xMin + 3.6, 1.44, zMin + 0.85, counterMat);
+  addBox(2.4, 0.9, 0.62, xMin + 2.4, 3.2, zMin + 0.62, cabYellowMat);
+
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.24, 12), brassHandleMat);
+  lampBase.position.set(xMin + 5.2, 1.62, zMin + 0.85);
+  scene.add(lampBase);
+  const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.34, 14), bulbMat);
+  lampShade.position.set(xMin + 5.2, 1.9, zMin + 0.85);
+  scene.add(lampShade);
+
+  addBox(4.8, 0.14, 1.45, cx + 0.4, 1.24, 2.2, archRedMat);
+  addColliderBox(4.8, 0.82, 1.45, cx + 0.4, 0.83, 2.2);
+
+  for (const dx of [-1.6, -0.5, 0.6, 1.7]) {
+    addBox(0.75, 0.12, 0.75, cx + 0.4 + dx, 0.88, 1.15, woodDarkMat);
+    addBox(0.75, 0.12, 0.75, cx + 0.4 + dx, 0.88, 3.25, woodDarkMat);
+  }
+
+  const diningLight = new THREE.PointLight(0xffbe78, 18, 22, 1.45);
+  diningLight.position.set(cx, 5.6, 1.5);
+  scene.add(diningLight);
+
+  const kitchenLight = new THREE.PointLight(0xffa958, 13, 16, 1.5);
+  kitchenLight.position.set(xMin + 4.4, 4.8, zMin + 2.4);
+  scene.add(kitchenLight);
+}
+
+buildLibraryRoom();
+buildKitchenAndDiningRoom();
 
 // راه‌پله با برخورد تمیز
 const stairZones = [];
@@ -1082,10 +1244,9 @@ function findLookedDrawer() {
   return null;
 }
 
-// فاصلهٔ تعامل با همه‌ی درهای لولایی کم شد (حتماً باید نزدیک در باشی)
 function findNearbyHingedDoor() {
   for (const hd of hingedDoors) {
-    if (playerPos.distanceTo(hd.worldPos) < 2.4) return hd;
+    if (playerPos.distanceTo(hd.worldPos) < 2.6) return hd;
   }
   return null;
 }
@@ -1229,6 +1390,15 @@ function getStairHeight(x, z, currentFeetY) {
   return -Infinity;
 }
 
+function findSideRoomFloor(x, z) {
+  for (const rm of sideRooms) {
+    if (x >= rm.xMin && x <= rm.xMax && z >= rm.zMin && z <= rm.zMax) {
+      return rm.floorY;
+    }
+  }
+  return null;
+}
+
 const clock = new THREE.Clock();
 let walkPhase = 0;
 let stepAccum = 0;
@@ -1273,6 +1443,7 @@ function animate() {
     playerPos.z < FRONT_Z - 0.25 &&
     playerPos.z > BACK_Z + 0.25;
 
+  const sideRoomFloor = findSideRoomFloor(playerPos.x, playerPos.z);
   let floorFeetY = 0;
   if (insideHouse) {
     const stairY = getStairHeight(playerPos.x, playerPos.z, currentFeetY);
@@ -1284,6 +1455,8 @@ function animate() {
     } else {
       floorFeetY = 0.44;
     }
+  } else if (sideRoomFloor !== null) {
+    floorFeetY = sideRoomFloor;
   }
 
   const targetFloorY = floorFeetY + eyeHeight;
@@ -1303,11 +1476,14 @@ function animate() {
       w.mesh.position.x < RIGHT_WALL_X - 0.4 &&
       w.mesh.position.z < FRONT_Z - 0.4 &&
       w.mesh.position.z > BACK_Z + 0.4;
+    const wSideFloor = findSideRoomFloor(w.mesh.position.x, w.mesh.position.z);
     let wFloor = 0.08;
     if (wInside) {
       const stY = getStairHeight(w.mesh.position.x, w.mesh.position.z, w.mesh.position.y);
       const onBal = w.mesh.position.z < RAIL_Z && w.mesh.position.y > 3.2;
       wFloor = stY > -Infinity ? stY + 0.06 : onBal ? BALCONY_TOP + 0.06 : 0.49;
+    } else if (wSideFloor !== null) {
+      wFloor = wSideFloor + 0.05;
     }
     if (w.mesh.position.y <= wFloor) {
       w.mesh.position.y = wFloor;
@@ -1342,7 +1518,7 @@ function animate() {
     stepAccum += dt * cadence;
     if (stepAccum >= Math.PI) {
       stepAccum -= Math.PI;
-      const surface = insideHouse ? "wood" : (playerPos.z > 12.5 ? "road" : "grass");
+      const surface = (insideHouse || sideRoomFloor !== null) ? "wood" : (playerPos.z > 12.5 ? "road" : "grass");
       audio.playFootstep(surface, running);
     }
   } else {

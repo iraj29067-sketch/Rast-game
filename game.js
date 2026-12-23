@@ -126,7 +126,6 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0e1622);
 scene.fog = new THREE.FogExp2(0x121b26, 0.011);
 
-// FOV بازتر مثل حس دیدِ وسیع‌تر Secret Neighbor بدون تغییر اندازهٔ کمدها یا کاراکتر
 const camera = new THREE.PerspectiveCamera(88, innerWidth / innerHeight, 0.08, 240);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setSize(innerWidth, innerHeight);
@@ -305,7 +304,11 @@ const woodStepMat = new THREE.MeshStandardMaterial({ map: stairWoodTex, color: 0
 const stairTrimMat = new THREE.MeshStandardMaterial({ color: 0x3a1f10, roughness: 0.92, metalness: 0.02 });
 const floorMat = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.88 });
 
-const H_W = 24.0;
+// فضای سمت چپ خانه را بزرگ‌تر کردیم تا درِ جدید کنار راه‌پله چپ راحت جا بشه
+const LEFT_WALL_X = -14.8;
+const RIGHT_WALL_X = 12.0;
+const H_W = RIGHT_WALL_X - LEFT_WALL_X;
+const H_CX = (LEFT_WALL_X + RIGHT_WALL_X) * 0.5;
 const H_D = 16.5;
 const FRONT_Z = 6.2;
 const BACK_Z = -10.3;
@@ -314,14 +317,14 @@ const BALCONY_Y = 4.0;
 const BALCONY_TOP = BALCONY_Y + 0.18;
 const CEILING_Y = 7.7;
 
-addBox(H_W + 0.6, 0.45, H_D + 0.6, 0, 0.22, H_CZ, floorMat, false);
+addBox(H_W + 0.6, 0.45, H_D + 0.6, H_CX, 0.22, H_CZ, floorMat, false);
 const rug = new THREE.Mesh(new THREE.CircleGeometry(2.7, 36), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.92 }));
 rug.rotation.x = -Math.PI / 2;
 rug.position.set(0.5, 0.46, -1.2);
 rug.receiveShadow = true;
 scene.add(rug);
 
-addBox(H_W + 0.4, 0.42, 4.1, 0, BALCONY_Y, BACK_Z + 2.0, stairTrimMat, true);
+addBox(H_W + 0.4, 0.42, 4.1, H_CX, BALCONY_Y, BACK_Z + 2.0, stairTrimMat, true);
 
 const RAIL_Z = BACK_Z + 3.8;
 addBox(15.6, 0.14, 0.18, 0, BALCONY_TOP + 0.95, RAIL_Z, woodDarkMat, true);
@@ -329,13 +332,17 @@ for (let rx = -7.5; rx <= 7.5; rx += 1.05) {
   addBox(0.1, 0.95, 0.1, rx, BALCONY_TOP + 0.47, RAIL_Z, woodDarkMat, false);
 }
 
-addBox(9.6, 3.6, 0.55, -7.2, 2.0, FRONT_Z, wallMat);
-addBox(9.6, 3.6, 0.55, 7.2, 2.0, FRONT_Z, wallMat);
+// دیوار جلویی با حفظ مرکز درِ ورودی در x=0
+const leftFrontLen = -2.4 - LEFT_WALL_X;
+addBox(leftFrontLen, 3.6, 0.55, LEFT_WALL_X + leftFrontLen * 0.5, 2.0, FRONT_Z, wallMat);
+const rightFrontLen = RIGHT_WALL_X - 2.4;
+addBox(rightFrontLen, 3.6, 0.55, 2.4 + rightFrontLen * 0.5, 2.0, FRONT_Z, wallMat);
 addBox(4.8, 0.85, 0.55, 0, 3.4, FRONT_Z, wallMat);
-addBox(H_W + 0.6, 8.0, 0.55, 0, 4.0, BACK_Z, wallMat);
-addBox(0.55, 8.0, H_D + 0.6, -12.0, 4.0, H_CZ, wallMat);
-addBox(0.55, 8.0, H_D + 0.6, 12.0, 4.0, H_CZ, wallMat);
-addBox(H_W + 0.6, 4.0, 0.55, 0, 5.8, FRONT_Z, wallMat);
+
+addBox(H_W + 0.6, 8.0, 0.55, H_CX, 4.0, BACK_Z, wallMat);
+addBox(0.55, 8.0, H_D + 0.6, LEFT_WALL_X, 4.0, H_CZ, wallMat);
+addBox(0.55, 8.0, H_D + 0.6, RIGHT_WALL_X, 4.0, H_CZ, wallMat);
+addBox(H_W + 0.6, 4.0, 0.55, H_CX, 5.8, FRONT_Z, wallMat);
 
 // در قفل‌شده زیرزمین با قفل‌های نامنظم و پراکنده
 const BASEMENT_DOOR_X = -4.2;
@@ -442,10 +449,10 @@ stoveGroup.add(stoveLight);
 scene.add(stoveGroup);
 addColliderBox(1.48, 2.15, 1.18, BASEMENT_DOOR_X + 2.45, 1.49, BACK_Z + 0.92);
 
-// دو درِ سفید پرجزئیات طبقه بالا با قابلیت باز و بسته شدن (E)
-function addUpperRoomDoor(xPos, label) {
+// تابع ساخت درهای اتاق (برای طبقه بالا و درِ جدیدِ کنار راه‌پله چپ)
+function addHingedDoor(xPos, floorY, zPos, label, openDir = 1) {
   const g = new THREE.Group();
-  g.position.set(xPos, BALCONY_TOP, BACK_Z + 0.34);
+  g.position.set(xPos, floorY, zPos);
 
   const frameSide = new THREE.BoxGeometry(0.18, 2.62, 0.22);
   const fL = new THREE.Mesh(frameSide, trimMat);
@@ -458,7 +465,7 @@ function addUpperRoomDoor(xPos, label) {
   fT.position.set(0, 2.64, 0);
   g.add(fT);
 
-  const hingeSide = xPos < 0 ? -0.72 : 0.72;
+  const hingeSide = openDir < 0 ? -0.72 : 0.72;
   const pivot = new THREE.Group();
   pivot.position.set(hingeSide, 1.26, -0.02);
 
@@ -474,7 +481,7 @@ function addUpperRoomDoor(xPos, label) {
   }
 
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 12), brassHandleMat);
-  knob.position.set(xPos < 0 ? 1.24 : -1.24, -0.09, 0.11);
+  knob.position.set(openDir < 0 ? 1.24 : -1.24, -0.09, 0.11);
   pivot.add(knob);
 
   g.add(pivot);
@@ -482,15 +489,20 @@ function addUpperRoomDoor(xPos, label) {
 
   hingedDoors.push({
     label,
-    worldPos: new THREE.Vector3(xPos, BALCONY_TOP + 1.2, BACK_Z + 0.34),
+    worldPos: new THREE.Vector3(xPos, floorY + 1.2, zPos),
     pivot,
-    openDir: xPos < 0 ? -1 : 1,
+    openDir,
     open: false,
     currentRot: 0
   });
 }
-addUpperRoomDoor(-5.4, "در اتاق چپ");
-addUpperRoomDoor(5.4, "در اتاق راست");
+
+// دو در طبقه بالا
+addHingedDoor(-5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق چپ", -1);
+addHingedDoor(5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق راست", 1);
+
+// درِ جدید طبقه پایین، دقیقاً سمت چپِ پایینِ راه‌پلهٔ چپ (در فضای بازِ جدید)
+addHingedDoor(-13.1, 0.44, BACK_Z + 0.34, "در اتاق پایین چپ", -1);
 
 // ساعت دیواری در ارتفاع بالا روی دیوار پشتی
 const clockGroup = new THREE.Group();
@@ -545,8 +557,8 @@ for (const a of artSpecs) {
 }
 
 // سقف تیرچوبی، لوستر شاخه‌ای، ریسه‌های رنگی و پرچم‌های تزیینی سالن
-addBox(H_W + 1.0, 0.42, H_D + 1.0, 0, CEILING_Y, H_CZ, 0x26303d, false);
-for (let bx = -10.2; bx <= 10.2; bx += 1.85) {
+addBox(H_W + 1.0, 0.42, H_D + 1.0, H_CX, CEILING_Y, H_CZ, 0x26303d, false);
+for (let bx = -13.0; bx <= 10.2; bx += 1.85) {
   addBox(0.28, 0.28, H_D - 0.2, bx, CEILING_Y - 0.24, H_CZ, woodDarkMat, false);
 }
 
@@ -849,7 +861,7 @@ function createKeyMesh() {
   return g;
 }
 
-// مدل واقعی چراغ‌قوه برای وقتی که روی زمین می‌افتد (نه شبیه چوب)
+// مدل واقعی چراغ‌قوه برای وقتی که روی زمین می‌افتد
 function createFlashlightMesh() {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.28, 16), metalMat);
@@ -894,7 +906,6 @@ function spawnWorldItem(type, pos, vel = new THREE.Vector3()) {
   });
 }
 
-// قرار دادن کلید گم‌شده روی میز سالن
 spawnWorldItem("key", new THREE.Vector3(0.7, 1.06, -1.1));
 
 // بازیکن و دست اول‌شخص
@@ -1046,7 +1057,7 @@ function findLookedWorldItem() {
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   const meshes = worldItems.map((w) => w.mesh);
   const hits = raycaster.intersectObjects(meshes, true);
-  if (hits.length > 0 && hits[0].distance < 3.8) {
+  if (hits.length > 0 && hits[0].distance < 2.8) {
     let obj = hits[0].object;
     while (obj) {
       const found = worldItems.find((w) => w.mesh === obj);
@@ -1060,7 +1071,7 @@ function findLookedWorldItem() {
 function findLookedDrawer() {
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   const hits = raycaster.intersectObjects(drawers.map((d) => d.group), true);
-  if (hits.length > 0 && hits[0].distance < 3.6) {
+  if (hits.length > 0 && hits[0].distance < 2.6) {
     let obj = hits[0].object;
     while (obj) {
       const found = drawers.find((dr) => dr.group === obj);
@@ -1071,9 +1082,10 @@ function findLookedDrawer() {
   return null;
 }
 
-function findNearbyUpperDoor() {
+// فاصلهٔ تعامل با همه‌ی درهای لولایی کم شد (حتماً باید نزدیک در باشی)
+function findNearbyHingedDoor() {
   for (const hd of hingedDoors) {
-    if (playerPos.distanceTo(hd.worldPos) < 3.8) return hd;
+    if (playerPos.distanceTo(hd.worldPos) < 2.4) return hd;
   }
   return null;
 }
@@ -1136,19 +1148,19 @@ window.addEventListener("keydown", (e) => {
     if (lookedItem && pickupWorldItem(lookedItem)) {
       return;
     }
-    const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 3.6 && playerPos.y < 3.6;
+    const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 2.8 && playerPos.y < 3.6;
     if (nearLockedDoor) return;
 
     const dDoor = Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z);
-    if (dDoor < 4.6 && playerPos.y < 3.6) {
+    if (dDoor < 2.6 && playerPos.y < 3.6) {
       doorWantedOpen = !doorWantedOpen;
       audio.playDoorCreak(doorWantedOpen);
       return;
     }
-    const upperDoor = findNearbyUpperDoor();
-    if (upperDoor) {
-      upperDoor.open = !upperDoor.open;
-      audio.playDoorCreak(upperDoor.open);
+    const hDoor = findNearbyHingedDoor();
+    if (hDoor) {
+      hDoor.open = !hDoor.open;
+      audio.playDoorCreak(hDoor.open);
       return;
     }
     const dr = findLookedDrawer();
@@ -1255,7 +1267,11 @@ function animate() {
   playerPos.y += velY * dt;
 
   const currentFeetY = playerPos.y - eyeHeight;
-  const insideHouse = Math.abs(playerPos.x) < 11.7 && playerPos.z < FRONT_Z - 0.25 && playerPos.z > BACK_Z + 0.25;
+  const insideHouse =
+    playerPos.x > LEFT_WALL_X + 0.3 &&
+    playerPos.x < RIGHT_WALL_X - 0.3 &&
+    playerPos.z < FRONT_Z - 0.25 &&
+    playerPos.z > BACK_Z + 0.25;
 
   let floorFeetY = 0;
   if (insideHouse) {
@@ -1282,7 +1298,11 @@ function animate() {
     w.vel.y -= 14.0 * dt;
     w.mesh.position.addScaledVector(w.vel, dt);
 
-    const wInside = Math.abs(w.mesh.position.x) < 11.5 && w.mesh.position.z < FRONT_Z - 0.4 && w.mesh.position.z > BACK_Z + 0.4;
+    const wInside =
+      w.mesh.position.x > LEFT_WALL_X + 0.4 &&
+      w.mesh.position.x < RIGHT_WALL_X - 0.4 &&
+      w.mesh.position.z < FRONT_Z - 0.4 &&
+      w.mesh.position.z > BACK_Z + 0.4;
     let wFloor = 0.08;
     if (wInside) {
       const stY = getStairHeight(w.mesh.position.x, w.mesh.position.z, w.mesh.position.y);
@@ -1341,16 +1361,16 @@ function animate() {
   camera.rotation.x = pitch;
 
   const lookedItem = findLookedWorldItem();
-  const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 3.6 && playerPos.y < 3.6;
-  const nearDoor = !lookedItem && !nearLockedDoor && Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z) < 4.8 && playerPos.y < 3.6;
-  const nearUpperDoor = !lookedItem && !nearLockedDoor && !nearDoor ? findNearbyUpperDoor() : null;
-  const lookedDrawer = !lookedItem && !nearLockedDoor && !nearDoor && !nearUpperDoor ? findLookedDrawer() : null;
-  promptEl.style.display = lookedItem || nearDoor || nearUpperDoor || lookedDrawer ? "block" : "none";
+  const nearLockedDoor = Math.hypot(playerPos.x - BASEMENT_DOOR_X, playerPos.z - (BACK_Z + 0.34)) < 2.8 && playerPos.y < 3.6;
+  const nearDoor = !lookedItem && !nearLockedDoor && Math.hypot(playerPos.x - 0, playerPos.z - FRONT_Z) < 2.6 && playerPos.y < 3.6;
+  const nearHingedDoor = !lookedItem && !nearLockedDoor && !nearDoor ? findNearbyHingedDoor() : null;
+  const lookedDrawer = !lookedItem && !nearLockedDoor && !nearDoor && !nearHingedDoor ? findLookedDrawer() : null;
+  promptEl.style.display = lookedItem || nearDoor || nearHingedDoor || lookedDrawer ? "block" : "none";
   if (lookedItem) promptEl.textContent = `E - برداشتن ${lookedItem.label}`;
   else if (nearDoor) promptEl.textContent = doorWantedOpen ? "E - بستن در" : "E - باز کردن در";
-  else if (nearUpperDoor) promptEl.textContent = nearUpperDoor.open ? `E - بستن ${nearUpperDoor.label}` : `E - باز کردن ${nearUpperDoor.label}`;
+  else if (nearHingedDoor) promptEl.textContent = nearHingedDoor.open ? `E - بستن ${nearHingedDoor.label}` : `E - باز کردن ${nearHingedDoor.label}`;
   else if (lookedDrawer) promptEl.textContent = lookedDrawer.open ? `E - بستن ${lookedDrawer.label}` : `E - باز کردن ${lookedDrawer.label}`;
-  crosshairEl.classList.toggle("active", Boolean(lookedItem || nearDoor || nearUpperDoor || lookedDrawer));
+  crosshairEl.classList.toggle("active", Boolean(lookedItem || nearDoor || nearHingedDoor || lookedDrawer));
 
   window.RastMultiplayerHook.onLocalState?.({
     x: playerPos.x,

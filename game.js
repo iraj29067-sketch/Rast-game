@@ -445,7 +445,7 @@ scene.add(stoveGroup);
 addColliderBox(1.48, 2.15, 1.18, BASEMENT_DOOR_X + 2.45, 1.49, BACK_Z + 0.92);
 
 // درهای لولایی
-function addHingedDoor(xPos, floorY, zPos, label, openDir = 1, rotY = 0) {
+function addHingedDoor(xPos, floorY, zPos, label, openDir = 1, rotY = 0, beaconColor = null) {
   const g = new THREE.Group();
   g.position.set(xPos, floorY, zPos);
   g.rotation.y = rotY;
@@ -460,6 +460,15 @@ function addHingedDoor(xPos, floorY, zPos, label, openDir = 1, rotY = 0) {
   const fT = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.2, 0.24), woodDarkMat);
   fT.position.set(0, 2.64, 0);
   g.add(fT);
+
+  if (beaconColor !== null) {
+    const beacon = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.12, 0.14),
+      new THREE.MeshStandardMaterial({ color: beaconColor, emissive: beaconColor, emissiveIntensity: 2.2 })
+    );
+    beacon.position.set(0, 2.86, 0);
+    g.add(beacon);
+  }
 
   const hingeSide = openDir < 0 ? -0.72 : 0.72;
   const pivot = new THREE.Group();
@@ -498,8 +507,8 @@ addHingedDoor(-5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق چپ", -1);
 addHingedDoor(5.4, BALCONY_TOP, BACK_Z + 0.34, "در اتاق راست", 1);
 
 // درهای متصل به دو سالن جدیدِ هم‌سطح (چپ: کتابخانه | راست: آشپزخانه و غذاخوری)
-addHingedDoor(LEFT_WALL_X, 0.44, -2.1, "در کتابخانه", -1, Math.PI * 0.5);
-addHingedDoor(RIGHT_WALL_X, 0.44, -2.1, "در آشپزخانه و غذاخوری", 1, -Math.PI * 0.5);
+addHingedDoor(LEFT_WALL_X, 0.44, -2.1, "در کتابخانه", -1, Math.PI * 0.5, 0x38bdf8);
+addHingedDoor(RIGHT_WALL_X, 0.44, -2.1, "در آشپزخانه و غذاخوری", 1, -Math.PI * 0.5, 0xf59e0b);
 
 // ساعت دیواری
 const clockGroup = new THREE.Group();
@@ -773,12 +782,15 @@ function buildLibraryRoom() {
   addBox(0.55, 8.0, dRoom + 0.5, xMin, 4.0, cz, woodDarkMat);
 
   const doorZ = -2.1;
-  const doorGap = 2.2;
+  const doorGap = 2.8;
   const backSegLen = (doorZ - doorGap * 0.5) - zMin;
   const frontSegLen = zMax - (doorZ + doorGap * 0.5);
   if (backSegLen > 0.2) addBox(0.55, 8.0, backSegLen, xMax, 4.0, zMin + backSegLen * 0.5, wallMat);
   if (frontSegLen > 0.2) addBox(0.55, 8.0, frontSegLen, xMax, 4.0, zMax - frontSegLen * 0.5, wallMat);
   addBox(0.55, 4.7, doorGap, xMax, 5.85, doorZ, wallMat);
+
+  // راهروی روشن ورودی کتابخانه
+  addBox(3.2, 0.04, 2.2, xMax - 1.8, 0.45, doorZ, 0x38bdf8, false);
 
   buildBookshelf(cx - 4.2, 0.44, zMin + 0.72, 0, 3.6, 4.8, 0.72);
   buildBookshelf(cx + 2.4, 0.44, zMin + 0.72, 0, 3.6, 4.8, 0.72);
@@ -789,7 +801,7 @@ function buildLibraryRoom() {
   addBox(2.6, 0.12, 1.3, cx, 1.24, -1.6, woodStepMat);
   addColliderBox(2.6, 0.8, 1.3, cx, 0.84, -1.6);
 
-  const libLamp = new THREE.PointLight(0xffcb7d, 16, 22, 1.45);
+  const libLamp = new THREE.PointLight(0x9bd6ff, 26, 28, 1.3);
   libLamp.position.set(cx, 5.4, -1.6);
   scene.add(libLamp);
 }
@@ -819,12 +831,15 @@ function buildKitchenAndDiningRoom() {
   addBox(0.55, 8.0, dRoom + 0.5, xMax, 4.0, cz, kitchenWallMat);
 
   const doorZ = -2.1;
-  const doorGap = 2.2;
+  const doorGap = 2.8;
   const backSegLen = (doorZ - doorGap * 0.5) - zMin;
   const frontSegLen = zMax - (doorZ + doorGap * 0.5);
   if (backSegLen > 0.2) addBox(0.55, 8.0, backSegLen, xMin, 4.0, zMin + backSegLen * 0.5, wallMat);
   if (frontSegLen > 0.2) addBox(0.55, 8.0, frontSegLen, xMin, 4.0, zMax - frontSegLen * 0.5, wallMat);
   addBox(0.55, 4.7, doorGap, xMin, 5.85, doorZ, wallMat);
+
+  // راهروی روشن ورودی آشپزخانه و غذاخوری
+  addBox(3.2, 0.04, 2.2, xMin + 1.8, 0.45, doorZ, 0xf59e0b, false);
 
   const archZ = -1.8;
   addBox(4.4, 7.2, 0.45, xMin + 2.2, 4.0, archZ, kitchenWallMat);
@@ -852,11 +867,11 @@ function buildKitchenAndDiningRoom() {
     addBox(0.75, 0.12, 0.75, cx + 0.4 + dx, 0.88, 3.25, woodDarkMat);
   }
 
-  const diningLight = new THREE.PointLight(0xffbe78, 18, 22, 1.45);
+  const diningLight = new THREE.PointLight(0xffbe78, 26, 28, 1.3);
   diningLight.position.set(cx, 5.6, 1.5);
   scene.add(diningLight);
 
-  const kitchenLight = new THREE.PointLight(0xffa958, 13, 16, 1.5);
+  const kitchenLight = new THREE.PointLight(0xffa958, 22, 24, 1.35);
   kitchenLight.position.set(xMin + 4.4, 4.8, zMin + 2.4);
   scene.add(kitchenLight);
 }
@@ -1246,7 +1261,7 @@ function findLookedDrawer() {
 
 function findNearbyHingedDoor() {
   for (const hd of hingedDoors) {
-    if (playerPos.distanceTo(hd.worldPos) < 2.6) return hd;
+    if (playerPos.distanceTo(hd.worldPos) < 3.2) return hd;
   }
   return null;
 }

@@ -149,6 +149,109 @@ sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
 scene.add(sunLight);
 
+// --- اتصال مولتی‌پلیر WebSocket به Railway ---
+const RAST_WS_URL = "wss://rast-server-production.up.railway.app";
+let rastSocket = null;
+let rastReconnectTimer = null;
+let lastStateSentAt = 0;
+const remotePlayerMeshes = new Map();
+
+function getOrCreateRemoteMesh(playerId) {
+  let mesh = remotePlayerMeshes.get(playerId);
+  if (mesh) return mesh;
+
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.32, 1.05, 8, 12),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.6 })
+  );
+  body.position.y = 0.85;
+  body.castShadow = true;
+  g.add(body);
+
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.65 })
+  );
+  head.position.y = 1.62;
+  g.add(head);
+
+  scene.add(g);
+  remotePlayerMeshes.set(playerId, g);
+  return g;
+}
+
+function removeRemoteMesh(playerId) {
+  const mesh = remotePlayerMeshes.get(playerId);
+  if (mesh) {
+    scene.remove(mesh);
+    remotePlayerMeshes.delete(playerId);
+  }
+}
+
+function connectRastMultiplayer() {
+  if (rastSocket && (rastSocket.readyState === WebSocket.OPEN || rastSocket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+
+  try {
+    rastSocket = new WebSocket(RAST_WS_URL);
+  } catch (_) {
+    rastReconnectTimer = setTimeout(connectRastMultiplayer, 3000);
+    return;
+  }
+
+  rastSocket.addEventListener("open", () => {
+    rastSocket.send(JSON.stringify({
+      type: "join",
+      roomId: window.RastMultiplayerHook.roomId
+    }));
+  });
+
+  rastSocket.addEventListener("message", (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      const id = msg.playerId || msg.id;
+      if (!id) return;
+
+      if (msg.type === "player_leave" || msg.type === "leave") {
+        window.RastMultiplayerHook.players.delete(id);
+        removeRemoteMesh(id);
+        return;
+      }
+
+      const st = msg.state || msg;
+      if (typeof st.x === "number" && typeof st.y === "number" && typeof st.z === "number") {
+        window.RastMultiplayerHook.players.set(id, st);
+        const mesh = getOrCreateRemoteMesh(id);
+        mesh.position.set(st.x, st.y - 1.72, st.z);
+        if (typeof st.yaw === "number") mesh.rotation.y = st.yaw;
+      }
+    } catch (_) {}
+  });
+
+  rastSocket.addEventListener("close", () => {
+    clearTimeout(rastReconnectTimer);
+    rastReconnectTimer = setTimeout(connectRastMultiplayer, 2500);
+  });
+}
+
+window.RastMultiplayerHook.onLocalState = (state) => {
+  const now = performance.now();
+  if (now - lastStateSentAt < 50) return;
+  lastStateSentAt = now;
+
+  if (rastSocket && rastSocket.readyState === WebSocket.OPEN) {
+    rastSocket.send(JSON.stringify({
+      type: "state",
+      roomId: window.RastMultiplayerHook.roomId,
+      ...state
+    }));
+  }
+};
+
+connectRastMultiplayer();
+
 const colliders = [];
 const drawers = [];
 const hingedDoors = [];
@@ -342,7 +445,6 @@ addBox(0.55, 8.0, H_D + 0.6, LEFT_WALL_X, 4.0, H_CZ, wallMat);
 addBox(0.55, 8.0, H_D + 0.6, RIGHT_WALL_X, 4.0, H_CZ, wallMat);
 addBox(H_W + 0.6, 4.0, 0.55, H_CX, 5.8, FRONT_Z, wallMat);
 
-// در قفل‌شده زیرزمین
 const BASEMENT_DOOR_X = -4.2;
 const basementDoorGroup = new THREE.Group();
 basementDoorGroup.position.set(BASEMENT_DOOR_X, 0.42, BACK_Z + 0.34);
@@ -401,7 +503,6 @@ for (const lk of lockData) {
 }
 scene.add(basementDoorGroup);
 
-// بخاری سالن اصلی
 const stoveGroup = new THREE.Group();
 stoveGroup.position.set(BASEMENT_DOOR_X + 2.45, 0.42, BACK_Z + 0.92);
 const stoveMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, metalness: 0.72, roughness: 0.4 });
@@ -447,7 +548,6 @@ stoveGroup.add(stoveLight);
 scene.add(stoveGroup);
 addColliderBox(1.48, 2.15, 1.18, BASEMENT_DOOR_X + 2.45, 1.49, BACK_Z + 0.92);
 
-// درهای لولایی (فقط دو در بالایی)
 function addHingedDoor(xPos, floorY, zPos, label, openDir = 1) {
   const g = new THREE.Group();
   g.position.set(xPos, floorY, zPos);
@@ -498,7 +598,6 @@ function addHingedDoor(xPos, floorY, zPos, label, openDir = 1) {
 addHingedDoor(-5.4, BALCONY_TOP, BACK_Z + 0.34, "در کتابخانه", -1);
 addHingedDoor(5.4, BALCONY_TOP, BACK_Z + 0.34, "در سالن غذاخوری", 1);
 
-// ساعت دیواری
 const clockGroup = new THREE.Group();
 clockGroup.position.set(0, 6.2, BACK_Z + 0.34);
 
@@ -520,7 +619,6 @@ minuteHand.rotation.z = 0.45;
 clockGroup.add(minuteHand);
 scene.add(clockGroup);
 
-// تابلوها
 const artSpecs = [
   { x: -8.2, y: 6.25, z: BACK_Z + 0.31, w: 1.02, h: 0.76, color: 0x8b4a2b },
   { x: -2.4, y: 6.25, z: BACK_Z + 0.31, w: 1.12, h: 0.8, color: 0x9e7436 },
@@ -550,7 +648,6 @@ for (const a of artSpecs) {
   scene.add(gArt);
 }
 
-// سقف و لوستر و ریسه‌ها
 addBox(H_W + 1.0, 0.42, H_D + 1.0, H_CX, CEILING_Y, H_CZ, 0x26303d, false);
 for (let bx = -13.0; bx <= 10.2; bx += 1.85) {
   addBox(0.28, 0.28, H_D - 0.2, bx, CEILING_Y - 0.24, H_CZ, woodDarkMat, false);
@@ -613,7 +710,6 @@ for (const gz of [-4.6, 1.4]) {
   }
 }
 
-// مبلمان سالن اصلی
 function addLoungeDecor() {
   const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x7c392b, roughness: 0.88 });
   const cushionFabric = new THREE.MeshStandardMaterial({ color: 0x9b4b38, roughness: 0.86 });
@@ -696,7 +792,6 @@ addLoungeDecor();
 addNeighborCabinet("tall2", -10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0x3b96a8);
 addNeighborCabinet("small2", 10.8, BALCONY_TOP, BACK_Z + 0.9, 0, 0xe69a28);
 
-// دو سالن طبقه بالا (اصلاح‌شده: بازشوی بدون هم‌پوشانی + نور روشن)
 function buildBookshelf(x, y, z, rotY, width = 3.2, height = 4.4, depth = 0.68) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
@@ -845,7 +940,6 @@ function buildUpperDiningHall() {
 buildUpperLibraryHall();
 buildUpperDiningHall();
 
-// راه‌پله با برخورد تمیز
 const stairZones = [];
 const stairStepHeights = [];
 
@@ -968,7 +1062,6 @@ function buildCleanStair(centerX, isLeft) {
 buildCleanStair(-9.8, true);
 buildCleanStair(9.8, false);
 
-// در ورودی اصلی
 const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.7 });
 addBox(0.24, 3.1, 0.42, -2.3, 1.95, FRONT_Z, doorFrameMat, true);
 addBox(0.24, 3.1, 0.42, 2.3, 1.95, FRONT_Z, doorFrameMat, true);
@@ -986,7 +1079,6 @@ doorHandle.position.set(3.92, -0.08, 0.18);
 doorPivot.add(doorHandle);
 scene.add(doorPivot);
 
-// کلید طلایی سه‌بعدی
 function createKeyMesh() {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 10, 20), brassHandleMat);
@@ -1004,7 +1096,6 @@ function createKeyMesh() {
   return g;
 }
 
-// مدل واقعی چراغ‌قوه برای وقتی که روی زمین می‌افتد
 function createFlashlightMesh() {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.28, 16), metalMat);
@@ -1051,7 +1142,6 @@ function spawnWorldItem(type, pos, vel = new THREE.Vector3()) {
 
 spawnWorldItem("key", new THREE.Vector3(0.7, 1.06, -1.1));
 
-// بازیکن و دست اول‌شخص
 const playerPos = new THREE.Vector3(0, 1.72, 13.5);
 let yaw = 0, pitch = 0, velY = 0, onGround = true;
 const keys = {};
